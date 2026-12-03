@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Approved documents are kept byte for byte as approved, CRLF included.
+CLAUDE.md -text
+docs/*.md -text

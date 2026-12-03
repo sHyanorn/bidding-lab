@@ -1,0 +1,45 @@
+# Task List
+
+Check off each item when it is done. All tests pass at the end of every milestone. Steps that read data follow PREREGISTRATION 4 (steps R0 to R6).
+
+## M0 Set-up
+- [ ] SPEC, METHODS, PREREGISTRATION (with blanks), DATA, DECISIONS D001 to D022, TASKS
+- [ ] pyproject.toml and uv.lock (D001); go.mod; ruff, mypy, pytest, golangci-lint; CI on synthetic data
+- [ ] `scripts/data.sha256`; the download command; the counts command, which reads the six columns of DATA.md and writes the five per-day counts and nothing else
+
+## M1 Data and registration
+- [ ] Download; SHA-256 checked (R0)
+- [ ] Per-day counts into `records/counts.json`; the blanks of PREREGISTRATION 10 filled by a command; S1 to S4 applied
+- [ ] PREREGISTRATION.md and METHODS.md committed (R1)
+- [ ] Whole-file checks S5; days 0 to 21 and test days 22 to 28 written to two Parquet files outside the repository (R2)
+
+## M2 Anchor
+- [ ] Labels `lc` and `attribution`; λ fit with the notebook's objective and gradient function, and with the exact derivative; bid factor; normalised and raw attribution weights; known-answer tests
+- [ ] Empirical and expected utility; the closed form against numerical integration of Eq. 9
+- [ ] Hashing as the notebook's FeatureHasher; LCB and AB on the rolling windows; mean calibration; run end to end on days 0 to 21 only (R3)
+- [ ] Peak memory of one `2^18` fit measured; the `2^24` run under its 6 GiB limit
+- [ ] Read entry committed; anchor read (R4); label, tolerances and figures of PREREGISTRATION 7 committed
+
+## M3 Models (after the anchor's label)
+- [ ] Determinism test on synthetic data: two fits at 4 threads identical; 2 and 4 threads compared and recorded
+- [ ] Vocabularies and encoded arrays from training days
+- [ ] LR; CTR-DeepFM and CVR-DeepFM; ESMM with the loss of Eq. 3; tests on synthetic data
+- [ ] AUC, log loss, mean ratio, calibration error; the campaign bootstrap; Holm; MDD; the 3% band; seed rule
+- [ ] Trial records in `records/trials.jsonl`; the search on training and validation days
+- [ ] Selection from the records; final fits with seeds 0 to 4
+
+## M4 Pacing and serving
+- [ ] Plan shares; budgets; Python reference replay with `none`, `pid` and `dual`; known-answer tests
+- [ ] ONNX and int8 exports; agreement of torch and ONNX Runtime on validation rows
+- [ ] Go module: pacers, ONNX scoring, `replay`; known-answer tests; Go against Python ONNX Runtime, compared bit for bit
+- [ ] Go replay against the Python replay on the same scores on validation days: identical wins and totals
+- [ ] Pacer tuning on validation days; Go scoring time, float32 and int8, on validation-day rows
+
+## M5 Main read
+- [ ] Dry run of every output on validation days, committed
+- [ ] Manifest of the frozen set committed (end of R5)
+- [ ] Read entry committed; main read (R6), including the int8 AUC and log loss change; results committed
+
+## M6 Report
+- [ ] Tables written by a command from the result files
+- [ ] README: what it is, results with intervals and MDDs, how to rerun, limits
