@@ -1,0 +1,273 @@
+{
+  "file": "criteo_attribution_dataset.tsv.gz",
+  "sha256": "94ac7a465564349bc7ba008602211d5990a3c53cc133abc0aadef61ea2391a98",
+  "columns_read": [
+    "timestamp",
+    "click",
+    "conversion",
+    "attribution",
+    "click_pos",
+    "click_nb"
+  ],
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "torch": "2.15.0",
+    "onnx": "1.23.2",
+    "onnxscript": "0.7.2",
+    "onnxruntime": "1.31.1"
+  },
+  "days": [
+    {
+      "day": 0,
+      "rows": 572035,
+      "clicks": 199240,
+      "conversion_rows": 28122,
+      "lc": 7650,
+      "click_lc": 7650
+    },
+    {
+      "day": 1,
+      "rows": 556092,
+      "clicks": 191217,
+      "conversion_rows": 26375,
+      "lc": 7247,
+      "click_lc": 7247
+    },
+    {
+      "day": 2,
+      "rows": 530015,
+      "clicks": 185646,
+      "conversion_rows": 25366,
+      "lc": 6984,
+      "click_lc": 6984
+    },
+    {
+      "day": 3,
+      "rows": 498596,
+      "clicks": 178933,
+      "conversion_rows": 23656,
+      "lc": 6494,
+      "click_lc": 6494
+    },
+    {
+      "day": 4,
+      "rows": 591180,
+      "clicks": 210162,
+      "conversion_rows": 27781,
+      "lc": 7850,
+      "click_lc": 7850
+    },
+    {
+      "day": 5,
+      "rows": 638165,
+      "clicks": 216961,
+      "conversion_rows": 30166,
+      "lc": 8186,
+      "click_lc": 8186
+    },
+    {
+      "day": 6,
+      "rows": 580979,
+      "clicks": 200642,
+      "conversion_rows": 27670,
+      "lc": 7734,
+      "click_lc": 7734
+    },
+    {
+      "day": 7,
+      "rows": 546166,
+      "clicks": 190126,
+      "conversion_rows": 26044,
+      "lc": 7293,
+      "click_lc": 7293
+    },
+    {
+      "day": 8,
+      "rows": 564794,
+      "clicks": 197149,
+      "conversion_rows": 27177,
+      "lc": 7335,
+      "click_lc": 7335
+    },
+    {
+      "day": 9,
+      "rows": 500383,
+      "clicks": 179719,
+      "conversion_rows": 25168,
+      "lc": 6663,
+      "click_lc": 6663
+    },
+    {
+      "day": 10,
+      "rows": 460907,
+      "clicks": 171999,
+      "conversion_rows": 22978,
+      "lc": 6297,
+      "click_lc": 6297
+    },
+    {
+      "day": 11,
+      "rows": 574411,
+      "clicks": 210192,
+      "conversion_rows": 26714,
+      "lc": 7641,
+      "click_lc": 7641
+    },
+    {
+      "day": 12,
+      "rows": 609323,
+      "clicks": 212855,
+      "conversion_rows": 29179,
+      "lc": 7724,
+      "click_lc": 7724
+    },
+    {
+      "day": 13,
+      "rows": 553089,
+      "clicks": 197565,
+      "conversion_rows": 27489,
+      "lc": 7307,
+      "click_lc": 7307
+    },
+    {
+      "day": 14,
+      "rows": 522063,
+      "clicks": 187481,
+      "conversion_rows": 26127,
+      "lc": 7118,
+      "click_lc": 7118
+    },
+    {
+      "day": 15,
+      "rows": 505808,
+      "clicks": 184257,
+      "conversion_rows": 26216,
+      "lc": 7007,
+      "click_lc": 7007
+    },
+    {
+      "day": 16,
+      "rows": 477680,
+      "clicks": 178684,
+      "conversion_rows": 25515,
+      "lc": 6662,
+      "click_lc": 6662
+    },
+    {
+      "day": 17,
+      "rows": 450258,
+      "clicks": 172509,
+      "conversion_rows": 23509,
+      "lc": 6075,
+      "click_lc": 6075
+    },
+    {
+      "day": 18,
+      "rows": 538532,
+      "clicks": 204091,
+      "conversion_rows": 26894,
+      "lc": 7386,
+      "click_lc": 7386
+    },
+    {
+      "day": 19,
+      "rows": 582350,
+      "clicks": 212241,
+      "conversion_rows": 29120,
+      "lc": 7626,
+      "click_lc": 7626
+    },
+    {
+      "day": 20,
+      "rows": 552965,
+      "clicks": 202913,
+      "conversion_rows": 27852,
+      "lc": 7444,
+      "click_lc": 7444
+    },
+    {
+      "day": 21,
+      "rows": 562085,
+      "clicks": 205782,
+      "conversion_rows": 28135,
+      "lc": 7295,
+      "click_lc": 7295
+    },
+    {
+      "day": 22,
+      "rows": 528347,
+      "clicks": 195055,
+      "conversion_rows": 26670,
+      "lc": 6979,
+      "click_lc": 6979
+    },
+    {
+      "day": 23,
+      "rows": 506792,
+      "clicks": 186589,
+      "conversion_rows": 24502,
+      "lc": 6437,
+      "click_lc": 6437
+    },
+    {
+      "day": 24,
+      "rows": 436408,
+      "clicks": 164916,
+      "conversion_rows": 20985,
+      "lc": 5575,
+      "click_lc": 5575
+    },
+    {
+      "day": 25,
+      "rows": 507128,
+      "clicks": 188189,
+      "conversion_rows": 22961,
+      "lc": 6542,
+      "click_lc": 6542
+    },
+    {
+      "day": 26,
+      "rows": 581336,
+      "clicks": 206145,
+      "conversion_rows": 26962,
+      "lc": 6676,
+      "click_lc": 6676
+    },
+    {
+      "day": 27,
+      "rows": 518487,
+      "clicks": 185940,
+      "conversion_rows": 24987,
+      "lc": 6576,
+      "click_lc": 6576
+    },
+    {
+      "day": 28,
+      "rows": 459375,
+      "clicks": 168527,
+      "conversion_rows": 22883,
+      "lc": 6001,
+      "click_lc": 6001
+    },
+    {
+      "day": 29,
+      "rows": 493827,
+      "clicks": 185143,
+      "conversion_rows": 25252,
+      "lc": 6548,
+      "click_lc": 6548
+    },
+    {
+      "day": 30,
+      "rows": 468451,
+      "clicks": 176695,
+      "conversion_rows": 23741,
+      "lc": 6176,
+      "click_lc": 6176
+    }
+  ]
+}
