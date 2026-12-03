@@ -103,9 +103,38 @@ def test_s2_a_study_day_without_rows() -> None:
     assert s2_failures(without_28) == ["days without rows: 28"]
 
 
+def test_s2_checks_days_0_to_28_only() -> None:
+    # Day 0 is a study day; day 29 is not, so an empty day 29 ends nothing.
+    days = days_with(rows=550_000, conversions=0)
+    days[0]["rows"] = 0
+    days[1]["rows"] += 550_000
+    assert s2_failures(days) == ["days without rows: 0"]
+
+    days = days_with(rows=550_000, conversions=0)
+    days[29]["rows"] = 0
+    days[1]["rows"] += 550_000
+    assert s2_failures(days) == []
+
+
 def test_s3_boundary() -> None:
     assert not s3_triggered(S3_MDD)
     assert s3_triggered(math.nextafter(S3_MDD, 1.0))
+
+
+@pytest.mark.parametrize(
+    ("n_pos", "line"),
+    [(266, "S3: design MDD 0.032506 above 0.0325"), (267, "S3: pass, design MDD 0.032445")],
+)
+def test_s3_uses_a_065_rho_08_and_0325(n_pos: int, line: str) -> None:
+    # 3,850,000 negatives: at A = 0.65 and rho = 0.8 the MDD crosses 0.0325 between n_A = 266
+    # and 267 (PREREGISTRATION 10); another A, rho or threshold moves the crossing.
+    days = days_with(rows=550_000, conversions=1_000)
+    for d in range(22, 29):
+        days[d]["click_lc"] = 0
+    days[22]["click_lc"] = n_pos
+    days[28]["rows"] += n_pos
+    lines, _ = report({"sha256": SHA256, "days": days})
+    assert lines[-2].startswith(line)
 
 
 def test_s4_flags_days_below_half_the_mean_rate() -> None:
@@ -116,6 +145,52 @@ def test_s4_flags_days_below_half_the_mean_rate() -> None:
     ratios = design(days).conversion_rate_ratio
     assert ratios[27] == 0.5
     assert s4_flagged(ratios) == [28]
+
+
+def s4_days() -> list[dict[str, int]]:
+    # Days 0 to 18 at 1/32 on 1,024 rows, days 19 to 21 at 1/64 on 2,048 rows: the unweighted
+    # mean of the 22 rates is 41/1408; a mean over days 0 to 18 (1/32) or a rate pooled over
+    # rows (704/25,600) would differ.
+    days = days_with(rows=1_024, conversions=32)
+    for d in range(19, 22):
+        days[d]["rows"] = 2_048
+    days[22]["conversion_rows"] = 15  # 15/1024 / (41/1408) = 0.50305
+    days[23] |= {"rows": 2_048, "conversion_rows": 29}  # 29/2048 / (41/1408) = 0.48628
+    return days
+
+
+def test_s4_uses_the_unweighted_mean_of_days_0_to_21_and_half() -> None:
+    ratios = design(s4_days()).conversion_rate_ratio
+    assert ratios[22] == pytest.approx(15 * 1_408 / (1_024 * 41), rel=1e-12)
+    assert ratios[23] == pytest.approx(29 * 1_408 / (2_048 * 41), rel=1e-12)
+    assert s4_flagged(ratios) == [23]
+
+
+def test_ratios_are_printed_with_their_flag() -> None:
+    lines, _ = report({"sha256": SHA256, "days": s4_days()})
+    assert "day 22: 0.503049" in lines[22]
+    assert lines[22].endswith("0.503049")
+    assert lines[23].endswith("day 23: 0.486280 (below 0.5)")
+    assert lines[-1].startswith("S4: flagged test days 23;")
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"day": 3, "rows": 0}, "days without rows: 3"),
+        ({"day": 25, "rows": 0}, "days without rows: 25"),
+        ({"conversions": 0}, "no conversion rows on days 0 to 21"),
+    ],
+)
+def test_s4_without_a_value_stops(change: dict[str, int], reason: str) -> None:
+    days = days_with(rows=550_000, conversions=change.get("conversions", 1_000))
+    if "day" in change:
+        days[change["day"]]["rows"] = change["rows"]
+    lines, stop = report({"sha256": SHA256, "days": days})
+    assert f"Conversion-row rate ratios: not computable, {reason}" in lines
+    assert lines[-1] == f"S4: not computable, {reason}; stop"
+    assert not any(line.startswith("S4: pass") for line in lines)
+    assert stop
 
 
 def test_report_order_and_outcomes() -> None:
@@ -133,7 +208,8 @@ def test_report_order_and_outcomes() -> None:
     assert lines[-2].startswith("S3: design MDD")  # n_A = 210 is below 267
     assert not study_ends
 
-    _, study_ends = report({"sha256": "0" * 64, "days": days})
+    lines, study_ends = report({"sha256": "0" * 64, "days": days})
+    assert lines[-4].endswith("download once more, and if it still differs the study ends")
     assert study_ends
 
 

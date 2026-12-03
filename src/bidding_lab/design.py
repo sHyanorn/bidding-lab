@@ -45,7 +45,9 @@ class Design:
     clicks_train: int
     se: dict[float, float]
     mdd: dict[tuple[float, float], float]
+    # Empty, with the reason in rate_problem, when a rate has no value.
     conversion_rate_ratio: dict[int, float]
+    rate_problem: str | None
 
 
 def _by_day(days: list[dict[str, int]]) -> dict[int, dict[str, int]]:
@@ -56,11 +58,23 @@ def _sum(by_day: dict[int, dict[str, int]], key: str, days: range) -> int:
     return sum(by_day[d][key] for d in days if d in by_day)
 
 
-def _rate(by_day: dict[int, dict[str, int]], day: int) -> float:
-    counts = by_day.get(day)
-    if counts is None or counts["rows"] == 0:
-        return math.nan
-    return counts["conversion_rows"] / counts["rows"]
+class RateUndefined(ValueError):
+    pass
+
+
+def conversion_rate_ratios(by_day: dict[int, dict[str, int]]) -> dict[int, float]:
+    """Each test day's conversion-row rate over the unweighted mean of the 22 daily rates of
+    days 0 to 21 (PREREGISTRATION 10)."""
+    days = [*DEVELOPMENT_DAYS, *TEST_DAYS]
+    empty = [d for d in days if d not in by_day or by_day[d]["rows"] == 0]
+    if empty:
+        listed = ", ".join(map(str, empty))
+        raise RateUndefined(f"days without rows: {listed}")
+    rate = {d: by_day[d]["conversion_rows"] / by_day[d]["rows"] for d in days}
+    mean = sum(rate[d] for d in DEVELOPMENT_DAYS) / len(DEVELOPMENT_DAYS)
+    if mean == 0:
+        raise RateUndefined("no conversion rows on days 0 to 21")
+    return {d: rate[d] / mean for d in TEST_DAYS}
 
 
 def design(days: list[dict[str, int]]) -> Design:
@@ -68,7 +82,12 @@ def design(days: list[dict[str, int]]) -> Design:
     test_rows = _sum(by_day, "rows", TEST_DAYS)
     n_pos = _sum(by_day, "click_lc", TEST_DAYS)
     n_neg = test_rows - n_pos
-    mean_rate = sum(_rate(by_day, d) for d in DEVELOPMENT_DAYS) / len(DEVELOPMENT_DAYS)
+    ratios: dict[int, float] = {}
+    problem: str | None = None
+    try:
+        ratios = conversion_rate_ratios(by_day)
+    except RateUndefined as error:
+        problem = str(error)
     return Design(
         test_rows=test_rows,
         n_pos=n_pos,
@@ -78,7 +97,8 @@ def design(days: list[dict[str, int]]) -> Design:
         clicks_train=_sum(by_day, "clicks", TRAIN_DAYS),
         se={a: hanley_mcneil_se(a, n_pos, n_neg) for a in AUC_LEVELS},
         mdd={(a, r): design_mdd(a, n_pos, n_neg, r) for a in AUC_LEVELS for r in RHOS},
-        conversion_rate_ratio={d: _rate(by_day, d) / mean_rate for d in TEST_DAYS},
+        conversion_rate_ratio=ratios,
+        rate_problem=problem,
     )
 
 
@@ -108,7 +128,10 @@ def s4_flagged(ratios: dict[int, float]) -> list[int]:
 
 
 def report(record: dict[str, Any]) -> tuple[list[str], bool]:
-    """Lines in the order of PREREGISTRATION 10's table, then S1 to S4; True if the study ends."""
+    """Lines in the order of PREREGISTRATION 10's table, then S1 to S4.
+
+    The flag is True when the study ends (S1, S2) or S4 cannot be computed.
+    """
     days: list[dict[str, int]] = record["days"]
     sha256: str = record["sha256"]
     v = design(days)
@@ -126,13 +149,20 @@ def report(record: dict[str, Any]) -> tuple[list[str], bool]:
         for r in RHOS:
             lines.append(f"Design MDD (A = {a:.2f}, rho = {r:.1f}): {v.mdd[(a, r)]:.6f}")
     for d, ratio in v.conversion_rate_ratio.items():
-        lines.append(f"Conversion-row rate over the mean of days 0 to 21, day {d}: {ratio:.4f}")
+        flag = " (below 0.5)" if ratio < S4_FRACTION else ""
+        label = f"Conversion-row rate over the mean of days 0 to 21, day {d}"
+        lines.append(f"{label}: {ratio:.6f}{flag}")
+    if v.rate_problem:
+        lines.append(f"Conversion-row rate ratios: not computable, {v.rate_problem}")
 
     s1 = s1_passes(sha256)
     if s1:
         lines.append("S1: pass")
     else:
-        lines.append(f"S1: SHA-256 {sha256} is not {SHA256}; the study ends")
+        lines.append(
+            f"S1: SHA-256 {sha256} is not {SHA256}; "
+            "download once more, and if it still differs the study ends"
+        )
     s2 = s2_failures(days)
     if s2:
         reasons = "; ".join(s2)
@@ -145,9 +175,11 @@ def report(record: dict[str, Any]) -> tuple[list[str], bool]:
     else:
         lines.append(f"S3: pass, design MDD {s3_mdd:.6f} at most {S3_MDD}")
     s4 = s4_flagged(v.conversion_rate_ratio)
-    if s4:
+    if v.rate_problem:
+        lines.append(f"S4: not computable, {v.rate_problem}; stop")
+    elif s4:
         flagged = ", ".join(map(str, s4))
         lines.append(f"S4: flagged test days {flagged}; results also without them")
     else:
         lines.append("S4: pass, no test day below half the mean rate")
-    return lines, not s1 or bool(s2)
+    return lines, not s1 or bool(s2) or v.rate_problem is not None
