@@ -1,0 +1,72 @@
+{
+  "file": "criteo_attribution_dataset.tsv.gz",
+  "sha256": "94ac7a465564349bc7ba008602211d5990a3c53cc133abc0aadef61ea2391a98",
+  "columns_read": [
+    "timestamp",
+    "click",
+    "conversion",
+    "attribution",
+    "click_pos",
+    "click_nb",
+    "conversion_id"
+  ],
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "torch": "2.15.0",
+    "onnx": "1.23.2",
+    "onnxscript": "0.7.2",
+    "onnxruntime": "1.31.1"
+  },
+  "all_rows": {
+    "conversion_rows": 806196,
+    "distinct_conversion_ids_on_conversion_rows": 435810,
+    "lc_rows": 216528,
+    "conversion_ids_with_an_lc_row": 215849,
+    "lc_rows_per_conversion_id": {
+      "1": 215170,
+      "2": 679,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+      "6": 0,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10 or more": 0
+    },
+    "lc_rows_sharing_conversion_id_and_timestamp": 0,
+    "conversion_id_minus_1": {
+      "conversion_rows": 0,
+      "lc_rows": 0,
+      "rows": 15661831
+    }
+  },
+  "test_days_22_to_28": {
+    "conversion_rows": 169950,
+    "distinct_conversion_ids_on_conversion_rows": 110403,
+    "lc_rows": 44786,
+    "conversion_ids_with_an_lc_row": 44745,
+    "lc_rows_per_conversion_id": {
+      "1": 44704,
+      "2": 41,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+      "6": 0,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10 or more": 0
+    },
+    "lc_rows_sharing_conversion_id_and_timestamp": 0,
+    "conversion_id_minus_1": {
+      "conversion_rows": 0,
+      "lc_rows": 0,
+      "rows": 3367923
+    }
+  }
+}
