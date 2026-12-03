@@ -20,7 +20,8 @@ BINARY_COLUMNS = ("click", "conversion", "attribution")
 COUNTS = ("rows", "clicks", "conversion_rows", "lc", "click_lc")
 
 IntArray = npt.NDArray[np.int64]
-# Line number (None if pyarrow does not know it), expected and actual field counts.
+# Row number (header is row 1, blank lines not counted; None if pyarrow does not know it),
+# expected and actual field counts.
 InvalidRow = tuple[int | None, int, int]
 
 
@@ -64,7 +65,7 @@ def _record_invalid_row(found: list[InvalidRow]) -> Callable[[Any], str]:
 def _describe(error: Exception, invalid: list[InvalidRow]) -> str:
     if invalid:
         number, expected, actual = invalid[-1]
-        where = "an unknown line" if number is None else f"line {number}"
+        where = "an unknown row" if number is None else f"row {number} (header is row 1)"
         return f"{where}: {actual} fields, expected {expected}; the row is not shown"
     message = str(error)
     row = re.search(r"Row #(\d+)", message)
@@ -80,7 +81,8 @@ def open_reader(path: Path, block_size: int, invalid: list[InvalidRow]) -> Any:
     """
     return pacsv.open_csv(
         pa.input_stream(str(path), compression="gzip"),
-        read_options=pacsv.ReadOptions(block_size=block_size),
+        # One parsing thread: pyarrow then knows the number of an invalid row.
+        read_options=pacsv.ReadOptions(block_size=block_size, use_threads=False),
         parse_options=pacsv.ParseOptions(
             delimiter="\t", invalid_row_handler=_record_invalid_row(invalid)
         ),

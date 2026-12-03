@@ -130,7 +130,7 @@ def test_a_short_row_stops_without_showing_its_content(tmp_path: Path) -> None:
     short = "\t".join(["0"] * 2 + [MARKER] * (len(COLUMNS) - 3))
     path = tmp_path / "short.tsv.gz"
     write_lines(path, [good, short])
-    with pytest.raises(MalformedFile, match=r"line 3: 21 fields, expected 22") as error:
+    with pytest.raises(MalformedFile, match=r"row 3 \(header is row 1\): 21 fields") as error:
         count_days(path)
     assert_hides_row(error)
 
