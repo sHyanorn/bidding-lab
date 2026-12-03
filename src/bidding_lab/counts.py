@@ -1,6 +1,8 @@
 """Per-day counts of step R0 (PREREGISTRATION 3, 4 and 10), the only read before registration."""
 
 import json
+import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +12,20 @@ import pyarrow as pa
 import pyarrow.csv as pacsv
 
 SECONDS_PER_DAY = 86_400
+# The file covers 30 days (dataset README); a later day can only come from a corrupt timestamp.
+MAX_DAY = 40
 # The six columns PREREGISTRATION 4 allows at R0; no other column is parsed.
 COUNT_COLUMNS = ("timestamp", "click", "conversion", "attribution", "click_pos", "click_nb")
 BINARY_COLUMNS = ("click", "conversion", "attribution")
 COUNTS = ("rows", "clicks", "conversion_rows", "lc", "click_lc")
 
 IntArray = npt.NDArray[np.int64]
+# Line number (None if pyarrow does not know it), expected and actual field counts.
+InvalidRow = tuple[int | None, int, int]
+
+
+class MalformedFile(ValueError):
+    """A row pyarrow cannot parse. The message never holds row content (PREREGISTRATION 3)."""
 
 
 def last_click(attribution: IntArray, click_pos: IntArray, click_nb: IntArray) -> IntArray:
@@ -34,23 +44,64 @@ def _columns(batch: Any) -> dict[str, IntArray]:
     for name in BINARY_COLUMNS:
         if not np.isin(columns[name], (0, 1)).all():
             raise ValueError(f"{name}: values other than 0 and 1")
-    first = columns["timestamp"].min()
+    first, last = columns["timestamp"].min(), columns["timestamp"].max()
     if first < 0:
         raise ValueError(f"timestamp: {first}; expected 0 or more")
+    if last // SECONDS_PER_DAY > MAX_DAY:
+        day = last // SECONDS_PER_DAY
+        raise ValueError(f"timestamp: {last} is day {day}; expected days 0 to {MAX_DAY}")
     return columns
 
 
-def count_days(path: Path, block_size: int = 1 << 24) -> list[dict[str, int]]:
-    """Stream the six columns of `path` and return the five counts for every day 0 to the last."""
-    reader = pacsv.open_csv(
+def _record_invalid_row(found: list[InvalidRow]) -> Callable[[Any], str]:
+    def handler(row: Any) -> str:
+        found.append((row.number, row.expected_columns, row.actual_columns))
+        return "error"
+
+    return handler
+
+
+def _describe(error: Exception, invalid: list[InvalidRow]) -> str:
+    if invalid:
+        number, expected, actual = invalid[-1]
+        where = "an unknown line" if number is None else f"line {number}"
+        return f"{where}: {actual} fields, expected {expected}; the row is not shown"
+    message = str(error)
+    row = re.search(r"Row #(\d+)", message)
+    where = f"row {row.group(1)}" if row else "an unknown row"
+    kind = "conversion error" if "conversion error" in message else "parse error"
+    return f"CSV {kind} at {where}; the row is not shown"
+
+
+def open_reader(path: Path, block_size: int, invalid: list[InvalidRow]) -> Any:
+    """A streaming reader that parses and converts the six columns only.
+
+    Blank lines are skipped (pyarrow's default); they hold no row.
+    """
+    return pacsv.open_csv(
         pa.input_stream(str(path), compression="gzip"),
         read_options=pacsv.ReadOptions(block_size=block_size),
-        parse_options=pacsv.ParseOptions(delimiter="\t"),
+        parse_options=pacsv.ParseOptions(
+            delimiter="\t", invalid_row_handler=_record_invalid_row(invalid)
+        ),
         convert_options=pacsv.ConvertOptions(
             include_columns=list(COUNT_COLUMNS),
             column_types={name: pa.int64() for name in COUNT_COLUMNS},
         ),
     )
+
+
+def count_days(path: Path, block_size: int = 1 << 24) -> list[dict[str, int]]:
+    """Stream the six columns of `path` and return the five counts for every day 0 to the last."""
+    invalid: list[InvalidRow] = []
+    try:
+        return _count(open_reader(path, block_size, invalid))
+    except pa.ArrowInvalid as error:
+        # pyarrow's message quotes the raw line, which holds columns that are not to be read.
+        raise MalformedFile(_describe(error, invalid)) from None
+
+
+def _count(reader: Any) -> list[dict[str, int]]:
     totals = {name: np.zeros(0, dtype=np.int64) for name in COUNTS}
     for batch in reader:
         if batch.num_rows == 0:
