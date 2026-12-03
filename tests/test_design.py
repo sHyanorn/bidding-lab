@@ -68,8 +68,7 @@ def test_design_sums_the_registered_days() -> None:
     v = design(days_with(rows=1_024, conversions=32))
     assert v.test_rows == 7 * 1_024  # days 22 to 28; day 29 is left out
     assert v.n_pos == sum(5 + d for d in range(22, 29))
-    assert v.lc_without_click_test == 7 * 5
-    assert v.lc_without_click_study == 29 * 5
+    assert v.lc_without_click == 7 * 5
     assert v.ctcvr_train == sum(5 + d for d in range(19))
     assert v.ctcvr_validation == sum(5 + d for d in range(19, 22))
     assert v.clicks_train == sum(100 + d for d in range(19))
@@ -122,11 +121,12 @@ def test_s4_flags_days_below_half_the_mean_rate() -> None:
 def test_report_order_and_outcomes() -> None:
     days = days_with(rows=550_000, conversions=1_000)
     lines, study_ends = report({"sha256": SHA256, "days": days})
-    assert len(lines) == 7 + 4 + 12 + 7 + 4
+    assert len(lines) == 6 + 4 + 12 + 7 + 4
     assert lines[0].startswith("Test rows, days 22 to 28: 3,850,000")
-    assert lines[7].startswith("SE(A = 0.65)")
-    assert lines[11].startswith("Design MDD (A = 0.65, rho = 0.5)")
-    assert lines[23].startswith("Conversion-row rate over the mean of days 0 to 21, day 22")
+    assert lines[2].startswith("Rows with lc = 1 and click = 0, days 22 to 28")
+    assert lines[6].startswith("SE(A = 0.65)")
+    assert lines[10].startswith("Design MDD (A = 0.65, rho = 0.5)")
+    assert lines[22].startswith("Conversion-row rate over the mean of days 0 to 21, day 22")
     assert [line[:3] for line in lines[-4:]] == ["S1:", "S2:", "S3:", "S4:"]
     assert lines[-4] == "S1: pass"
     assert lines[-3] == "S2: pass"

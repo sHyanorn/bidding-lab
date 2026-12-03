@@ -39,8 +39,7 @@ def design_mdd(a: float, n_pos: int, n_neg: int, rho: float) -> float:
 class Design:
     test_rows: int
     n_pos: int
-    lc_without_click_test: int
-    lc_without_click_study: int
+    lc_without_click: int
     ctcvr_train: int
     ctcvr_validation: int
     clicks_train: int
@@ -69,14 +68,11 @@ def design(days: list[dict[str, int]]) -> Design:
     test_rows = _sum(by_day, "rows", TEST_DAYS)
     n_pos = _sum(by_day, "click_lc", TEST_DAYS)
     n_neg = test_rows - n_pos
-    lc_study = _sum(by_day, "lc", STUDY_DAYS)
-    click_lc_study = _sum(by_day, "click_lc", STUDY_DAYS)
     mean_rate = sum(_rate(by_day, d) for d in DEVELOPMENT_DAYS) / len(DEVELOPMENT_DAYS)
     return Design(
         test_rows=test_rows,
         n_pos=n_pos,
-        lc_without_click_test=_sum(by_day, "lc", TEST_DAYS) - n_pos,
-        lc_without_click_study=lc_study - click_lc_study,
+        lc_without_click=_sum(by_day, "lc", TEST_DAYS) - n_pos,
         ctcvr_train=_sum(by_day, "click_lc", TRAIN_DAYS),
         ctcvr_validation=_sum(by_day, "click_lc", VALIDATION_DAYS),
         clicks_train=_sum(by_day, "clicks", TRAIN_DAYS),
@@ -119,8 +115,7 @@ def report(record: dict[str, Any]) -> tuple[list[str], bool]:
     lines = [
         f"Test rows, days 22 to 28: {v.test_rows:,}",
         f"n_A, click x lc, days 22 to 28: {v.n_pos:,}",
-        f"Rows with lc = 1 and click = 0, days 22 to 28: {v.lc_without_click_test:,}",
-        f"Rows with lc = 1 and click = 0, days 0 to 28: {v.lc_without_click_study:,}",
+        f"Rows with lc = 1 and click = 0, days 22 to 28: {v.lc_without_click:,}",
         f"CTCVR positives, training days 0 to 18: {v.ctcvr_train:,}",
         f"CTCVR positives, validation days 19 to 21: {v.ctcvr_validation:,}",
         f"Clicks, training days 0 to 18: {v.clicks_train:,}",
