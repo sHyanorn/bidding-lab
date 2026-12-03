@@ -20,7 +20,8 @@ IntArray = npt.NDArray[np.int64]
 
 def last_click(attribution: IntArray, click_pos: IntArray, click_nb: IntArray) -> IntArray:
     """`lc = attribution x [click_pos = click_nb - 1]` (METHODS 2, the notebook's last_click)."""
-    return attribution * (click_pos == click_nb - 1).astype(np.int64)
+    lc: IntArray = attribution * (click_pos == click_nb - 1).astype(np.int64)
+    return lc
 
 
 def _columns(batch: Any) -> dict[str, IntArray]:
