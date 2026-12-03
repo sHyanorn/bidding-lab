@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -35,14 +35,14 @@ def last_click(attribution: IntArray, click_pos: IntArray, click_nb: IntArray) -
     return lc
 
 
-def _columns(batch: Any) -> dict[str, IntArray]:
+def _columns(batch: Any, names: tuple[str, ...]) -> dict[str, IntArray]:
     columns: dict[str, IntArray] = {}
-    for name in COUNT_COLUMNS:
+    for name in names:
         column = batch.column(name)
         if column.null_count:
             raise ValueError(f"{name}: {column.null_count} missing values; expected none")
         columns[name] = column.to_numpy()
-    for name in BINARY_COLUMNS:
+    for name in (n for n in BINARY_COLUMNS if n in columns):
         if not np.isin(columns[name], (0, 1)).all():
             raise ValueError(f"{name}: values other than 0 and 1")
     first, last = columns["timestamp"].min(), columns["timestamp"].max()
@@ -74,8 +74,10 @@ def _describe(error: Exception, invalid: list[InvalidRow]) -> str:
     return f"CSV {kind} at {where}; the row is not shown"
 
 
-def open_reader(path: Path, block_size: int, invalid: list[InvalidRow]) -> Any:
-    """A streaming reader that parses and converts the six columns only.
+def open_reader(
+    path: Path, block_size: int, invalid: list[InvalidRow], names: tuple[str, ...] = COUNT_COLUMNS
+) -> Any:
+    """A streaming reader that parses and converts the columns `names` only.
 
     Blank lines are skipped (pyarrow's default); they hold no row.
     """
@@ -87,28 +89,33 @@ def open_reader(path: Path, block_size: int, invalid: list[InvalidRow]) -> Any:
             delimiter="\t", invalid_row_handler=_record_invalid_row(invalid)
         ),
         convert_options=pacsv.ConvertOptions(
-            include_columns=list(COUNT_COLUMNS),
-            column_types={name: pa.int64() for name in COUNT_COLUMNS},
+            include_columns=list(names),
+            column_types={name: pa.int64() for name in names},
         ),
     )
 
 
-def count_days(path: Path, block_size: int = 1 << 24) -> list[dict[str, int]]:
-    """Stream the six columns of `path` and return the five counts for every day 0 to the last."""
+def read_columns(
+    path: Path, names: tuple[str, ...], block_size: int = 1 << 24
+) -> Iterator[dict[str, IntArray]]:
+    """Checked integer columns `names` of `path`, one dict per non-empty batch.
+
+    Must include timestamp. A malformed row stops the read with its number and no content.
+    """
     invalid: list[InvalidRow] = []
     try:
-        return _count(open_reader(path, block_size, invalid))
+        for batch in open_reader(path, block_size, invalid, names):
+            if batch.num_rows:
+                yield _columns(batch, names)
     except pa.ArrowInvalid as error:
         # pyarrow's message quotes the raw line, which holds columns that are not to be read.
         raise MalformedFile(_describe(error, invalid)) from None
 
 
-def _count(reader: Any) -> list[dict[str, int]]:
+def count_days(path: Path, block_size: int = 1 << 24) -> list[dict[str, int]]:
+    """Stream the six columns of `path` and return the five counts for every day 0 to the last."""
     totals = {name: np.zeros(0, dtype=np.int64) for name in COUNTS}
-    for batch in reader:
-        if batch.num_rows == 0:
-            continue
-        c = _columns(batch)
+    for c in read_columns(path, COUNT_COLUMNS, block_size):
         lc = last_click(c["attribution"], c["click_pos"], c["click_nb"])
         weights = {
             "rows": np.ones_like(lc),
