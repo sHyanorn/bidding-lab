@@ -5,7 +5,16 @@ from typing import BinaryIO
 
 import pytest
 
-from bidding_lab.data import BYTES, FILE_NAME, REVISION, SHA256, URL, ChecksumMismatch, download
+from bidding_lab.data import (
+    BYTES,
+    FILE_NAME,
+    REVISION,
+    SHA256,
+    URL,
+    ChecksumMismatch,
+    Opener,
+    download,
+)
 
 GOOD = b"synthetic archive"
 BAD = b"synthetic archive, altered"
@@ -25,8 +34,8 @@ class Server:
         return io.BytesIO(self.payloads.pop(0))
 
 
-def fetch(dest: Path, server: Server) -> None:
-    download(dest, url="test://archive", size=len(GOOD), sha256=GOOD_SHA, opener=server)
+def fetch(dest: Path, opener: Opener) -> None:
+    download(dest, url="test://archive", size=len(GOOD), sha256=GOOD_SHA, opener=opener)
 
 
 def test_a_matching_download_is_kept(tmp_path: Path) -> None:
@@ -50,6 +59,29 @@ def test_two_mismatches_end_the_study(tmp_path: Path) -> None:
     with pytest.raises(ChecksumMismatch, match="S1: .*the study ends"):
         fetch(dest, server)
     assert server.requests == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+class Broken(io.BytesIO):
+    """Delivers one chunk, then fails as a dropped connection or an interrupt would."""
+
+    def __init__(self, error: BaseException) -> None:
+        super().__init__(GOOD)
+        self.error = error
+        self.reads = 0
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        self.reads += 1
+        if self.reads > 1:
+            raise self.error
+        return super().read(size)
+
+
+@pytest.mark.parametrize("error", [ConnectionResetError("reset"), KeyboardInterrupt()])
+def test_a_failed_download_leaves_no_partial_file(tmp_path: Path, error: BaseException) -> None:
+    dest = tmp_path / FILE_NAME
+    with pytest.raises(type(error)):
+        fetch(dest, lambda url: Broken(error))
     assert list(tmp_path.iterdir()) == []
 
 

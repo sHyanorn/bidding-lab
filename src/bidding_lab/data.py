@@ -59,11 +59,16 @@ def _open_url(url: str) -> BinaryIO:
 def _fetch(url: str, part: Path, opener: Opener) -> tuple[int, str]:
     digest = hashlib.sha256()
     size = 0
-    with opener(url) as source, part.open("wb") as sink:
-        while chunk := source.read(CHUNK):
-            digest.update(chunk)
-            sink.write(chunk)
-            size += len(chunk)
+    try:
+        with opener(url) as source, part.open("wb") as sink:
+            while chunk := source.read(CHUNK):
+                digest.update(chunk)
+                sink.write(chunk)
+                size += len(chunk)
+    except BaseException:
+        # A network error or an interrupt leaves no partial file behind.
+        part.unlink(missing_ok=True)
+        raise
     return size, digest.hexdigest()
 
 
