@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+# Data never enters the repository (docs/DATA.md).
+*.tsv
+*.tsv.gz
+*.part
+*.parquet
+*.onnx
+*.pt
