@@ -63,3 +63,25 @@ def test_counts_command_checks_versions_before_reading(
     with pytest.raises(versions.VersionMismatch, match=message):
         run_counts(archive, out)
     assert not out.exists()
+
+
+def test_conversions_command_writes_and_prints_the_record(
+    archive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "records" / "conversion-counts.json"
+    assert cli.main(["conversions", "--data", str(archive.parent), "--out", str(out)]) == 0
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert json.loads(capsys.readouterr().out) == record
+    assert record["sha256"] == sha256_file(archive)
+    assert record["columns_read"][-1] == "conversion_id"
+    assert set(record) >= {"all_rows", "test_days_22_to_28"}
+
+
+def test_conversions_command_refuses_another_file(
+    archive: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "SHA256", "0" * 64)
+    out = tmp_path / "records" / "conversion-counts.json"
+    with pytest.raises(ChecksumMismatch, match="S1"):
+        cli.main(["conversions", "--data", str(archive.parent), "--out", str(out)])
+    assert not out.exists()
