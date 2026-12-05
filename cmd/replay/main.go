@@ -6,14 +6,17 @@
 //	    --config FILE --pacer none|pid|dual --index I --r 0.25|0.5 --model lr|prod|esmm
 //	    [--seed S] --commit SHA --out DIR --record FILE
 //	replay versions --library LIB
+//	replay time --library LIB --exports records/exports.json --rows DIR --graphs DIR
+//	    --commit SHA --out records/timing.json
 //
 // Every mode checks the versions of PREREGISTRATION 13 before it reads data. score writes a
 // scores table of record of a graph that records/exports.json lists; run writes a replay table
 // and a record of its totals; versions runs the checks alone, prints the versions as one JSON
-// line and reads no table, so that the main read can run them before its entry (D080). The
-// model decides the scores tables and the output that bids
-// (D051): LR's p, ESMM's pctcvr, and for PROD the float32 product of CTR-DeepFM's and
-// CVR-DeepFM's p, each table scored from the rows table with the model's graph of the seed.
+// line and reads no table, so that the main read can run them before its entry (D080); time
+// measures Go's scoring time of METHODS 11 and writes records/timing.json (D059, D089). The
+// model decides the scores tables and the output that bids (D051): LR's p, ESMM's pctcvr, and
+// for PROD the float32 product of CTR-DeepFM's and CVR-DeepFM's p, each table scored from the
+// rows table with the model's graph of the seed.
 package main
 
 import (
@@ -43,7 +46,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected a mode: score, run or versions")
+		return errors.New("expected a mode: score, run, versions or time")
 	}
 	switch args[0] {
 	case "score":
@@ -52,8 +55,10 @@ func run(args []string) error {
 		return runMode(args[1:])
 	case "versions":
 		return versionsMode(args[1:], os.Stdout)
+	case "time":
+		return timeMode(args[1:])
 	}
-	return fmt.Errorf("mode %q: expected score, run or versions", args[0])
+	return fmt.Errorf("mode %q: expected score, run, versions or time", args[0])
 }
 
 // versionsMode runs the checks of D070 and writes the versions to out as one JSON line.
@@ -367,28 +372,41 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+type graphFile struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+}
+
+// exportedGraph is a graph entry of records/exports.json: a model's outputs and its float32 and
+// int8 files; the int8 file is empty when the int8 call raised (D055).
+type exportedGraph struct {
+	Outputs []string  `json:"outputs"`
+	Float32 graphFile `json:"float32"`
+	Int8    graphFile `json:"int8"`
+}
+
+func readExports(exports string) ([]exportedGraph, error) {
+	raw, err := os.ReadFile(exports)
+	if err != nil {
+		return nil, err
+	}
+	var record struct {
+		Graphs []exportedGraph `json:"graphs"`
+	}
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return nil, fmt.Errorf("%s: %w", exports, err)
+	}
+	return record.Graphs, nil
+}
+
 // graphOfRecord returns the SHA-256 and output names that records/exports.json holds for the
 // graph file named file, float32 or int8 (D055).
 func graphOfRecord(exports, file string) (string, []string, error) {
-	raw, err := os.ReadFile(exports)
+	graphs, err := readExports(exports)
 	if err != nil {
 		return "", nil, err
 	}
-	type graphFile struct {
-		File   string `json:"file"`
-		SHA256 string `json:"sha256"`
-	}
-	var record struct {
-		Graphs []struct {
-			Outputs []string  `json:"outputs"`
-			Float32 graphFile `json:"float32"`
-			Int8    graphFile `json:"int8"`
-		} `json:"graphs"`
-	}
-	if err := json.Unmarshal(raw, &record); err != nil {
-		return "", nil, fmt.Errorf("%s: %w", exports, err)
-	}
-	for _, g := range record.Graphs {
+	for _, g := range graphs {
 		for _, kind := range []graphFile{g.Float32, g.Int8} {
 			if kind.File == file {
 				return kind.SHA256, g.Outputs, nil
