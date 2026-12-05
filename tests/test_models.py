@@ -1,3 +1,4 @@
+import hashlib
 import math
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -8,6 +9,7 @@ import onnxruntime as ort
 import pytest
 import torch
 from scipy.special import expit
+from sklearn.linear_model import LogisticRegression
 from torch import nn
 
 from bidding_lab.models import (
@@ -15,6 +17,7 @@ from bidding_lab.models import (
     LR,
     DeepFM,
     bce,
+    check_indices,
     ctcvr_loss,
     embedding_penalty,
     esmm_loss,
@@ -138,6 +141,31 @@ def test_initialisation_follows_fuxictr() -> None:
         assert not first.bias.any() and not last.bias.any()
 
 
+@torch.no_grad()
+def test_esmm_outputs_and_training_loss_follow_their_towers() -> None:
+    torch.manual_seed(0)
+    model = ESMM(SIZES, 4, [8], 0.0).double()
+    for p in model.parameters():
+        p.normal_(0, 0.1)
+    towers: list[Any] = list(model.towers)
+    towers[0].bias.fill_(8.0)  # the CTR tower
+    towers[1].bias.fill_(-8.0)  # the CVR tower
+    x, n = batch(64), 64
+    pctr, pcvr, pctcvr = model(x)
+    assert (pctr > 0.99).all() and (pcvr < 0.01).all()
+    g = torch.Generator().manual_seed(2)
+    click = (torch.rand(n, generator=g, dtype=torch.float64) < 0.5).double()
+    y = click * (torch.rand(n, generator=g, dtype=torch.float64) < 0.5).double()
+    assert 0 < y.sum() < click.sum() < n
+    c, t, p, q = click.numpy(), y.numpy(), pctr.numpy(), pctcvr.numpy()
+    ctr = -np.mean(c * np.log(p) + (1 - c) * np.log1p(-p))
+    ctcvr = -np.mean(t * np.log(q) + (1 - t) * np.log1p(-q))
+    lam, v = 0.1, model.v.weight.numpy()
+    penalty = lam * (v[x.numpy() + OFFSETS] ** 2).sum() / n
+    found = float(model.objective(x, click, y, lam))
+    assert found == pytest.approx(ctr + ctcvr + penalty, rel=1e-10)
+
+
 # Losses (METHODS 5.4 and 5.5).
 
 
@@ -257,6 +285,25 @@ def test_the_penalty_counts_each_lookup_and_no_other_row() -> None:
     assert torch.equal(model.objective(x, label, lam), with_penalty)
 
 
+# Indices and table sizes.
+
+
+def test_an_index_past_its_field_is_refused() -> None:
+    model = DeepFM([3, 4], 2, [4], 0.0)
+    with pytest.raises(IndexError, match="field 0: indices 0 to 3; its table has 3 rows"):
+        model(torch.tensor([[3, 0]]))  # would read field 1's row 0
+    with pytest.raises(IndexError, match="field 1"):
+        one_hot(np.array([[0, 4]]), [3, 4])
+    with pytest.raises(IndexError, match="field 0"):
+        one_hot(np.array([[3, 0], [0, 1]]), [3, 4])
+    with pytest.raises(IndexError, match="field 1: indices -1"):
+        check_indices(np.array([[0, -1]]), [3, 4])
+    with pytest.raises(IndexError, match="shape"):
+        check_indices(np.array([[0, 1, 2]]), [3, 4])
+    check_indices(np.array([[2, 3], [0, 0]]), [3, 4])
+    assert model.eval()(torch.tensor([[2, 3]])).shape == (1,)
+
+
 # LR (METHODS 5.2).
 
 
@@ -286,6 +333,20 @@ def test_lr_predicts_the_sigmoid_of_the_intercept_plus_the_rows_coefficients() -
     sparse = expit(one_hot(x, SIZES) @ model.coef.numpy() + intercept).astype(np.float32)
     np.testing.assert_allclose(p.numpy(), sparse, rtol=1e-6)
     assert model.coef.dtype == torch.float64
+
+
+@pytest.mark.parametrize("c", [0.01, 100.0])
+def test_lr_is_scikit_learns_fit_at_the_same_c(c: float) -> None:
+    x = batch(2_000, seed=4).numpy()
+    rng = np.random.default_rng(1)
+    y = (rng.random(2_000) < 0.05 + 0.3 * (x[:, 1] == 2)).astype(np.int8)
+    model, _ = fit_lr(x, y, SIZES, c)
+    reference = LogisticRegression(solver="lbfgs", l1_ratio=0, C=c, max_iter=1_000)
+    reference.fit(one_hot(x, SIZES), y)
+    expected = reference.predict_proba(one_hot(x, SIZES))[:, 1].astype(np.float32)
+    with torch.no_grad():
+        found = model(torch.from_numpy(x)).numpy()
+    np.testing.assert_allclose(found, expected, rtol=1e-6)
 
 
 # Files and the serving export (METHODS 11).
@@ -344,3 +405,22 @@ def test_the_onnx_export_matches_torch_within_1e_5(
         for e, f in zip(expected, found, strict=True):
             assert f.dtype == np.float32 and f.shape == (n,)
             assert float(np.abs(f - e.numpy()).max()) <= 1e-5
+
+
+def test_the_onnx_bytes_depend_only_on_the_weights(tmp_path: Path) -> None:
+    torch.manual_seed(0)
+    model = ESMM(SIZES, 4, [16, 8], 0.2)
+    save(model, tmp_path / "model.pt")
+    reloaded = load(tmp_path / "model.pt")
+    first, second = tmp_path / "a" / "one.onnx", tmp_path / "b" / "two.onnx"
+    for path, exported in ((first, model), (second, reloaded)):
+        path.parent.mkdir()
+        export_onnx(exported, path)  # type: ignore[arg-type]
+        assert [p.name for p in path.parent.iterdir()] == [path.name]  # no external data
+    data = first.read_bytes()
+    assert hashlib.sha256(data).digest() == hashlib.sha256(second.read_bytes()).digest()
+    assert b"models.py" not in data and str(tmp_path).encode() not in data
+    with torch.no_grad():
+        model.v.weight[0, 0] += 1.0
+    export_onnx(model, tmp_path / "changed.onnx")
+    assert (tmp_path / "changed.onnx").read_bytes() != data

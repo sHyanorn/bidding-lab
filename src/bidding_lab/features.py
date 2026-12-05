@@ -109,6 +109,12 @@ class Encoded:
         }
 
 
+def table_sizes(vocabularies: dict[str, IntArray]) -> list[int]:
+    """Rows of each field's table in `FIELDS` order: its kept values and index 0. The models
+    take their sizes from here and only from here."""
+    return [int(vocabularies[f].size) + 1 for f in FIELDS]
+
+
 def day_counts(
     day: DayArray, click: Int8Array, lc: Int8Array, y: Int8Array
 ) -> list[dict[str, int]]:
@@ -202,7 +208,8 @@ def summary(encoded: Encoded) -> dict[str, Any]:
     positives, rows = int(np.count_nonzero(encoded.y[training])), int(training.sum())
     return {
         "fields": fields,
-        "table_rows": sum(int(v.size) + 1 for v in encoded.vocabularies.values()),
+        "table_sizes": table_sizes(encoded.vocabularies),
+        "table_rows": sum(table_sizes(encoded.vocabularies)),
         "day_counts": day_counts(encoded.day, encoded.click, encoded.lc, encoded.y),
         "y_bar": {"value": positives / rows, "positives": positives, "rows": rows},
     }

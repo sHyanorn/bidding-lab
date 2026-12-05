@@ -4,8 +4,9 @@ D037).
 Every model maps int64 indices `[n, 11]`, as `features.encode` gives them, to float32
 probabilities `[n]`; ESMM returns `pctr`, `pcvr` and `pctcvr`. A buffer of field offsets turns
 field `f`'s index into a row of one table that holds every field's rows, so index 0 of a field
-is a row like any other. `save` and `load` keep a model with what rebuilds it, in bytes that
-depend only on the weights.
+is a row like any other; an index at or past its field's size would read the next field's rows,
+so `check_indices` stops it. `save` and `load` keep a model with what rebuilds it, and
+`export_onnx` writes the serving graph, each in bytes that depend only on the weights.
 """
 
 import warnings
@@ -15,6 +16,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import onnx
 import scipy.sparse as sp
 import torch
 import torch.nn.functional as F
@@ -31,6 +33,19 @@ ONNX_INPUT = "x"
 def field_offsets(sizes: Sequence[int]) -> torch.Tensor:
     """The first table row of each field: 0, then the running sum of the earlier sizes."""
     return torch.tensor([0, *np.cumsum(sizes[:-1], dtype=np.int64)], dtype=torch.int64)
+
+
+def check_indices(x: npt.NDArray[np.integer[Any]], sizes: Sequence[int]) -> None:
+    """Stop unless `x` has one column per field and every index of field `j` is in
+    `[0, sizes[j])`: past the end, field `j`'s index would read field `j + 1`'s rows."""
+    if x.ndim != 2 or x.shape[1] != len(sizes):
+        raise IndexError(f"indices of shape {x.shape}; expected [n, {len(sizes)}]")
+    for j, size in enumerate(sizes):
+        low, high = int(x[:, j].min(initial=0)), int(x[:, j].max(initial=0))
+        if low < 0 or high >= size:
+            raise IndexError(
+                f"field {j}: indices {low} to {high}; its table has {size} rows, 0 to {size - 1}"
+            )
 
 
 def fm_term(e: torch.Tensor) -> torch.Tensor:
@@ -133,7 +148,12 @@ class Network(nn.Module):
         initialise(self)
 
     def logits(self, x: torch.Tensor) -> tuple[list[torch.Tensor], torch.Tensor]:
-        """Each tower's logit, and the looked-up rows of `V` `[n, fields, k]`."""
+        """Each tower's logit, and the looked-up rows of `V` `[n, fields, k]`. In training mode
+        the indices are checked first (`check_indices`); every kept value has training rows, so
+        sizes that are too small stop the first epoch. Eval mode, which the export traces, does
+        not check."""
+        if self.training:
+            check_indices(x.numpy(), self.args["sizes"])
         rows = x + self.offsets
         e = self.v(rows)
         fm = fm_term(e)
@@ -151,8 +171,9 @@ class DeepFM(Network):
         return torch.sigmoid(logit)
 
     def objective(self, x: torch.Tensor, label: torch.Tensor, lam: float = 0.0) -> torch.Tensor:
-        """The training loss: mean BCE on `label` plus the embedding penalty; `lam = 0` gives
-        the loss without the penalty."""
+        """The training loss: mean BCE from the logits on `label` plus the embedding penalty;
+        `lam = 0` leaves the penalty out. Not D032's log loss: early stopping and selection use
+        `stats.log_loss` on `forward`'s float32 outputs (D032, D033)."""
         (logit,), e = self.logits(x)
         loss = bce(logit, label)
         return loss + embedding_penalty(e, lam) if lam else loss
@@ -173,8 +194,10 @@ class ESMM(Network):
     def objective(
         self, x: torch.Tensor, click: torch.Tensor, y: torch.Tensor, lam: float = 0.0
     ) -> torch.Tensor:
-        """The training loss: `esmm_loss` plus the embedding penalty, counted once for the one
-        `V`; `lam = 0` gives the loss without the penalty."""
+        """The training loss: `esmm_loss` from the logits plus the embedding penalty, counted
+        once for the one `V`; `lam = 0` leaves the penalty out. Not D032's log loss: early
+        stopping and selection use `stats.log_loss` on `forward`'s float32 outputs (D032,
+        D033)."""
         (logit_ctr, logit_cvr), e = self.logits(x)
         loss = esmm_loss(logit_ctr, logit_cvr, click, y)
         return loss + embedding_penalty(e, lam) if lam else loss
@@ -186,6 +209,7 @@ class ESMM(Network):
 def one_hot(x: npt.NDArray[np.integer[Any]], sizes: Sequence[int]) -> sp.csr_matrix:
     """The CSR one-hot matrix of `x` `[n, fields]`, one column per table row. `x + offsets` in
     row-major order is already CSR order, so its copy is the index array."""
+    check_indices(x, sizes)
     n, fields = x.shape
     indices = x.astype(np.int32)
     indices += np.array([0, *np.cumsum(sizes[:-1])], dtype=np.int32)
@@ -264,9 +288,36 @@ def output_names(model: nn.Module) -> list[str]:
     return ["pctr", "pcvr", "pctcvr"] if isinstance(model, ESMM) else ["p"]
 
 
+def clear_metadata(model: onnx.ModelProto) -> None:
+    """Clear every `metadata_props` of the model, its graphs, nodes, values and initializers.
+    The exporter writes there the exported program's signature and, per node, the source file,
+    line and call stack, which change with the checkout and the code, not with the weights."""
+
+    def clear_graph(graph: onnx.GraphProto) -> None:
+        graph.ClearField("metadata_props")
+        for value in [*graph.input, *graph.output, *graph.value_info, *graph.initializer]:
+            value.ClearField("metadata_props")
+        for node in graph.node:
+            node.ClearField("metadata_props")
+            for attribute in node.attribute:
+                for sub in [attribute.g] if attribute.HasField("g") else attribute.graphs:
+                    clear_graph(sub)
+
+    model.ClearField("metadata_props")
+    clear_graph(model.graph)
+    for function in model.functions:
+        function.ClearField("metadata_props")
+        for node in function.node:
+            node.ClearField("metadata_props")
+
+
 def export_onnx(model: DeepFM | ESMM, path: Path) -> None:
     """`torch.onnx.export` with torch 2.15.0's default exporter (METHODS 11): input int64
-    `[n, fields]` with a dynamic `n`, float32 `[n]` outputs, the model in eval mode."""
+    `[n, fields]` with a dynamic `n`, float32 `[n]` outputs, the model in eval mode.
+
+    The weights stay inside the one file (by default they go to `<name>.data`, named from the
+    `.onnx` file) and the metadata is cleared, so the bytes depend only on the model, not on the
+    file's name, its directory or the code's line numbers."""
     fields = len(model.args["sizes"])
     example = torch.zeros((2, fields), dtype=torch.int64)
     torch.onnx.export(
@@ -276,4 +327,8 @@ def export_onnx(model: DeepFM | ESMM, path: Path) -> None:
         input_names=[ONNX_INPUT],
         output_names=output_names(model),
         dynamic_shapes={ONNX_INPUT: {0: torch.export.Dim("n")}},
+        external_data=False,
     )
+    exported = onnx.load(str(path))
+    clear_metadata(exported)
+    onnx.save(exported, str(path))

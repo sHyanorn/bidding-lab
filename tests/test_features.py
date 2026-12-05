@@ -11,7 +11,15 @@ from bidding_lab.anchor import Days
 from bidding_lab.checks import DEV_FILE, CountsMismatch, run_checks
 from bidding_lab.counts import count_days, last_click
 from bidding_lab.data import FILE_NAME, ChecksumMismatch, sha256_file
-from bidding_lab.features import FIELDS, build, build_vocabulary, encode, time_bucket
+from bidding_lab.features import (
+    FIELDS,
+    build,
+    build_vocabulary,
+    encode,
+    table_sizes,
+    time_bucket,
+)
+from bidding_lab.models import check_indices
 from bidding_lab.synthetic import DEFAULTS, random_rows, write_tsv_gz
 
 DAY = 86_400
@@ -140,6 +148,18 @@ def test_arrays_hold_every_row_of_days_0_to_21_in_file_order(
         assert encoded.x[:, j].tolist() == [lookup.get(int(v), 0) for v in values]
 
 
+def test_table_sizes_admit_every_index_and_one_less_is_refused(
+    encoded: features.Encoded,
+) -> None:
+    sizes = table_sizes(encoded.vocabularies)
+    assert sizes == [encoded.vocabularies[f].size + 1 for f in FIELDS]
+    check_indices(encoded.x, sizes)
+    for j in range(len(FIELDS)):
+        short = [s - (i == j) for i, s in enumerate(sizes)]
+        with pytest.raises(IndexError, match=f"field {j}:"):
+            check_indices(encoded.x, short)
+
+
 @pytest.fixture
 def same_versions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(features, "check_versions", lambda: {"python": "test"})
@@ -180,7 +200,8 @@ def test_the_record_holds_aggregates_and_the_files_hashes(
     cat1 = record["fields"]["cat1"]
     assert cat1["rows_to_0_validation"] >= 10
     assert cat1["kept"] == cat1["at_least_min_rows"] <= cat1["distinct_training"]
-    assert record["table_rows"] == sum(f["kept"] + 1 for f in record["fields"].values())
+    assert record["table_sizes"] == [record["fields"][f]["kept"] + 1 for f in FIELDS]
+    assert record["table_rows"] == sum(record["table_sizes"])
     assert sorted(record["files"]) == sorted(
         [
             *(f"vocabulary-{f}.npy" for f in FIELDS),
