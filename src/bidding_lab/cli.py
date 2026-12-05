@@ -1,8 +1,10 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
-whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4) and the encoded
-features of R5."""
+whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
+encoded features, the determinism run, the pilot, the search, the pairs, the selection and the
+final fits."""
 
 import argparse
+import dataclasses
 import json
 import re
 import sys
@@ -12,7 +14,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor, features
+from bidding_lab import anchor, determinism, features, selection, train
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -36,6 +38,7 @@ DEFAULT_ANCHOR_DEV = Path("records/anchor-dev.json")
 DEFAULT_VOCABULARY = Path("records/vocabulary.json")
 # Outside the repository, beside the Parquet files (DATA.md).
 FEATURES_DIR = "features"
+MODELS_DIR = "m3"
 THREADS = 2
 
 
@@ -92,6 +95,26 @@ def anchor_dev(
     code = anchor.dev(data_dir, record, out, commit, bits, threads)
     print(f"wrote {out}")
     return code
+
+
+def models_command(args: argparse.Namespace) -> int:
+    """pilot, search, pairs and finals: versions checked before any array is read."""
+    check_versions()
+    arrays = args.arrays or args.data / FEATURES_DIR
+    models = args.models or args.data / MODELS_DIR
+    if args.command == "pairs":
+        train.pairs(args.repo, arrays, models, train.REGISTERED)
+        print(f"wrote {args.repo / train.PAIRS}")
+        return 0
+    spec = dataclasses.replace(train.REGISTERED, predict_batch=args.predict_batch)
+    if args.command == "pilot":
+        record = train.pilot(args.repo, arrays, args.model, args.index, args.commit, spec)
+        anchor.write_json(args.out, record)
+        print(f"wrote {args.out}")
+        return anchor.EXIT_OVER_MEMORY if record["status"] == anchor.OVER_LIMIT else 0
+    if args.command == "search":
+        return train.search(args.repo, arrays, models, args.commit, args.model, spec)
+    return selection.finals(args.repo, arrays, models, args.copy_to, args.commit, spec)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -158,6 +181,44 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--arrays", type=Path, help=f"default: <data>/{FEATURES_DIR}")
     p.add_argument("--commit", required=True, help="commit of the code that runs")
     p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
+    p = commands.add_parser(
+        "determinism", help="two 4-thread fits and a 2-thread fit on synthetic rows (METHODS 1)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--out", type=Path, default=Path("records/determinism.json"))
+    p.add_argument("--rows", type=int, nargs=2, metavar=("TRAINING", "VALIDATION"))
+    p.add_argument("--work", type=Path, help="directory for the synthetic arrays")
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    for name, text in (
+        ("pilot", "one timed epoch of one configuration; no trial record (D039)"),
+        ("search", "the trials of METHODS 6, resuming after the last recorded one"),
+        ("pairs", "CTCVR log loss of every CTR and CVR trial pair (D046)"),
+        ("finals", "the selected configurations at seeds 0 to 4; the copy of D049"),
+    ):
+        p = commands.add_parser(name, help=text)
+        p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+        p.add_argument("--repo", type=Path, default=Path("."))
+        p.add_argument("--arrays", type=Path, help=f"default: <data>/{FEATURES_DIR}")
+        p.add_argument("--models", type=Path, help=f"default: <data>/{MODELS_DIR}")
+        if name == "pairs":
+            continue
+        p.add_argument("--commit", required=True, help="commit of the code that runs")
+        p.add_argument(
+            "--predict-batch",
+            type=int,
+            default=train.REGISTERED.predict_batch,
+            help="smaller after a step over its memory limit (S8)",
+        )
+        if name == "pilot":
+            p.add_argument("--model", choices=train.NETWORKS, default=determinism.MODEL)
+            p.add_argument("--index", type=int, default=determinism.INDEX)
+            p.add_argument("--out", type=Path, required=True)
+        if name == "search":
+            p.add_argument("--model", choices=train.MODELS, nargs="+", default=train.SEARCH_ORDER)
+        if name == "finals":
+            p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049)")
+    p = commands.add_parser("select", help="selection from the committed trial records")
+    p.add_argument("--repo", type=Path, default=Path("."))
     args = parser.parse_args(argv)
 
     if args.command == "download":
@@ -193,6 +254,21 @@ def main(argv: list[str] | None = None) -> int:
         features.features(args.data, args.checks, args.counts, args.out, arrays, args.commit)
         print(f"wrote {args.out} and {arrays}")
         return 0
+    if args.command in ("determinism", "pilot", "search", "finals"):
+        check_commit(args.commit)
+    if args.command == "determinism":
+        training, validation = args.rows or (determinism.TRAINING_ROWS, determinism.VALIDATION_ROWS)
+        record = determinism.determinism(
+            args.repo, args.out, args.commit, training, validation, args.work
+        )
+        print(json.dumps({k: record[k] for k in ("4_and_4_threads", "2_and_4_threads")}))
+        return 0
+    if args.command == "select":
+        record = selection.select(args.repo, train.REGISTERED)
+        print(json.dumps({k: record[k] for k in (train.ESMM, selection.PROD, train.LR)}))
+        return 0
+    if args.command in ("pilot", "search", "pairs", "finals"):
+        return models_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
