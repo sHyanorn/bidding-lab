@@ -1,7 +1,7 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
-encoded features, the determinism run, the search, the pairs, the selection and the final
-fits."""
+encoded features, the determinism run, the search, the pairs, the selection, the final fits, and
+the pacing steps: configuration file, rows and plan tables, reference replay, pacer selection."""
 
 import argparse
 import dataclasses
@@ -14,7 +14,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor, determinism, features, selection, train
+from bidding_lab import anchor, determinism, features, pacing, selection, train
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -117,6 +117,45 @@ def models_command(args: argparse.Namespace) -> int:
     return selection.finals(args.repo, arrays, models, args.copy_to, args.commit, train.REGISTERED)
 
 
+def pacing_command(args: argparse.Namespace) -> int:
+    """The steps of M4.1 (METHODS 7, 9 and 10; D051 to D054)."""
+    if args.command == "pacing-config":
+        pacing.write_config(args.repo, args.repo / pacing.CONFIG)
+        print(f"wrote {args.repo / pacing.CONFIG}")
+        return 0
+    if args.command == "select-pacers":
+        record = pacing.select_pacers(args.repo)
+        print(json.dumps(record["selected"]))
+        return 0
+    if args.command == "replay-ref":
+        metas = pacing.replay_reference(
+            args.rows,
+            args.scores,
+            args.model,
+            args.seed,
+            args.plan,
+            args.config,
+            args.pacer,
+            args.index,
+            args.r,
+            args.out_dir,
+        )
+        for meta in metas:
+            print(json.dumps({"index": meta["index"], **meta["totals"]}))
+        return 0
+    m4 = args.data / pacing.M4_DIR
+    rows = args.rows or m4 / pacing.ROWS_TABLE
+    if args.command == "rows":
+        arrays = args.arrays or args.data / FEATURES_DIR
+        meta = pacing.validation_rows(args.data, args.checks, args.vocabulary, arrays, rows)
+        print(json.dumps(meta["day_rows"]))
+        return 0
+    check_commit(args.commit)
+    record = pacing.plans(args.data, args.checks, rows, args.out_dir or m4, args.out, args.commit)
+    print(json.dumps(record["validation_scope"]))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bidding-lab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -215,6 +254,36 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049)")
     p = commands.add_parser("select", help="selection from the committed trial records")
     p.add_argument("--repo", type=Path, default=Path("."))
+    p = commands.add_parser("pacing-config", help="write config/pacing.json (D052)")
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p = commands.add_parser("rows", help="the rows table of validation days 19 to 21 (D057)")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--checks", type=Path, default=DEFAULT_CHECKS)
+    p.add_argument("--vocabulary", type=Path, default=DEFAULT_VOCABULARY)
+    p.add_argument("--arrays", type=Path, help=f"default: <data>/{FEATURES_DIR}")
+    p.add_argument("--rows", type=Path, help=f"default: <data>/{pacing.M4_DIR}/{pacing.ROWS_TABLE}")
+    p = commands.add_parser("plan", help="the plan tables of D052 and the validation scope")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--checks", type=Path, default=DEFAULT_CHECKS)
+    p.add_argument("--rows", type=Path, help=f"default: <data>/{pacing.M4_DIR}/{pacing.ROWS_TABLE}")
+    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pacing.M4_DIR}")
+    p.add_argument("--out", type=Path, default=pacing.PLAN_RECORD)
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    p = commands.add_parser("replay-ref", help="the Python reference replay (D051)")
+    p.add_argument("--rows", type=Path, required=True)
+    p.add_argument(
+        "--scores", type=Path, nargs="+", required=True, help="PROD: CTR-DeepFM's, then CVR's"
+    )
+    p.add_argument("--model", choices=pacing.MODELS, required=True)
+    p.add_argument("--seed", type=int, help="omitted for LR")
+    p.add_argument("--plan", type=Path, required=True)
+    p.add_argument("--config", type=Path, default=pacing.CONFIG)
+    p.add_argument("--pacer", choices=pacing.PACERS, required=True)
+    p.add_argument("--index", type=int, nargs="+", default=[0])
+    p.add_argument("--r", type=float, choices=pacing.R_VALUES, required=True)
+    p.add_argument("--out-dir", type=Path, required=True)
+    p = commands.add_parser("select-pacers", help="pid and dual from the committed tuning records")
+    p.add_argument("--repo", type=Path, default=Path("."))
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -271,6 +340,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command in ("search", "pairs", "finals"):
         return models_command(args)
+    if args.command in ("pacing-config", "rows", "plan", "replay-ref", "select-pacers"):
+        return pacing_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
