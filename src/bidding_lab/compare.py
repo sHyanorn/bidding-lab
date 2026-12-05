@@ -45,20 +45,17 @@ def compared_scores(a: npt.NDArray[np.float32], b: npt.NDArray[np.float32]) -> d
     }
 
 
-def scores_check(
-    repo: Path, python_dir: Path, go_dir: Path, versions: dict[str, str], commit: str
+def compared_graphs(
+    python_dir: Path, go_dir: Path, graphs: dict[str, tuple[str, list[str]]]
 ) -> dict[str, Any]:
-    """For every graph of `records/exports.json` and each of its outputs, whether Go's scores of
-    record equal Python's bit for bit and, if not, the largest difference and the number of rows
-    that differ (METHODS 11; D055). Both tables must be scores of record of that graph from one
-    rows table. Adds `go_python` to the record and returns it; a difference is reported, not a
-    stop."""
-    path = repo / serving.EXPORTS
-    record = json.loads(path.read_text(encoding="utf-8"))
+    """For each graph of `graphs` (file: SHA-256 and outputs) and each of its outputs, whether
+    Go's scores of record equal Python's bit for bit and, if not, the largest difference and the
+    number of rows that differ (METHODS 11; D055). Both tables must be scores of record of that
+    graph, all from one rows table and one Go version."""
     rows: set[tuple[str, int]] = set()
     go_versions: set[str] = set()
-    graphs: list[dict[str, Any]] = []
-    for file, (sha256, outputs) in serving.graphs_of_record(record).items():
+    found_graphs: list[dict[str, Any]] = []
+    for file, (sha256, outputs) in graphs.items():
         found = {
             scorer: serving.read_scores(directory, file, sha256, outputs, scorer)
             for scorer, directory in zip(SCORERS, (python_dir, go_dir), strict=True)
@@ -66,7 +63,7 @@ def scores_check(
         for table in found.values():
             rows.add((table.meta["rows"], table.columns[outputs[0]].shape[0]))
         go_versions.add(json.dumps(found["go"].meta["versions"], sort_keys=True))
-        graphs.append(
+        found_graphs.append(
             {
                 "file": file,
                 "scores_sha256": {scorer: table.sha256 for scorer, table in found.items()},
@@ -82,12 +79,24 @@ def scores_check(
             "expected one of each"
         )
     ((rows_table, n),) = rows
-    result: dict[str, Any] = {
+    return {
         "rows_table": rows_table,
         "rows": n,
-        "equal": all(o["equal"] for g in graphs for o in g["outputs"].values()),
-        "graphs": graphs,
+        "equal": all(o["equal"] for g in found_graphs for o in g["outputs"].values()),
+        "graphs": found_graphs,
         "go_versions": json.loads(go_versions.pop()),
+    }
+
+
+def scores_check(
+    repo: Path, python_dir: Path, go_dir: Path, versions: dict[str, str], commit: str
+) -> dict[str, Any]:
+    """`compared_graphs` over every graph of `records/exports.json`. Adds `go_python` to the
+    record and returns it; a difference is reported, not a stop."""
+    path = repo / serving.EXPORTS
+    record = json.loads(path.read_text(encoding="utf-8"))
+    result: dict[str, Any] = {
+        **compared_graphs(python_dir, go_dir, serving.graphs_of_record(record)),
         "versions": versions,
         "commit": commit,
         "utc": utc_now(),

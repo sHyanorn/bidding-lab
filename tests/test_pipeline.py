@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from bidding_lab import guard, pipeline, tables
+from bidding_lab import hypotheses as hy
 
 MIB = 1 << 20
 
@@ -161,3 +162,132 @@ def test_the_guard_imports_the_standard_library_only() -> None:
     )
     out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert out.stdout.strip() == "[]"
+
+
+# The stages of D074 and what S8 leaves not computed.
+
+GRAPHS = hy.Graphs(lr=2, ctr=5, cvr=7, esmm=3)
+SELECTED = {
+    m: {str(r): {"pid": {"index": 23}, "dual": {"index": 9}} for r in (0.25, 0.5)}
+    for m in hy.MODELS
+}
+
+
+def stages(tmp_path: Path, role: pipeline.Role = pipeline.VALIDATION) -> pipeline.Pipeline:
+    setup = pipeline.Setup(
+        role,
+        tmp_path / "repo",
+        tmp_path / "data",
+        tmp_path / "data" / "source.parquet",
+        tmp_path / "out",
+        tmp_path / "replay",
+        tmp_path / "lib.so",
+        "c0" * 20,
+        replicates=7,
+        limit=200 * MIB,
+    )
+    (tmp_path / "out").mkdir(parents=True)
+    return pipeline.Pipeline(setup, GRAPHS, SELECTED)
+
+
+def over(model: str | None, scorer: str | None) -> pipeline.Process:
+    return pipeline.Process(
+        allocating(400, then="import time; time.sleep(5)"), model=model, scorer=scorer
+    )
+
+
+def argv_value(argv: tuple[str, ...], flag: str) -> list[str]:
+    return [argv[i + 1] for i, a in enumerate(argv) if a == flag]
+
+
+def test_the_graphs_are_the_32_of_the_selection() -> None:
+    files = pipeline.graph_list(GRAPHS)
+    assert len(files) == 32 and len({f for f, _, _ in files}) == 32
+    assert files[:2] == [("trial-lr-2.onnx", "lr", False), ("trial-lr-2.int8.onnx", "lr", True)]
+    assert ("final-cvr-deepfm-7-seed4.int8.onnx", "prod", True) in files
+    assert {pipeline.model_of(f) for f, _, _ in files} == set(hy.MODELS)
+    assert all(pipeline.model_of(f) == m for f, m, _ in files)
+
+
+def test_a_scoring_process_over_the_limit_leaves_its_model_not_computed(tmp_path: Path) -> None:
+    p = stages(tmp_path)
+    ok = pipeline.Process((sys.executable, "-c", "pass"), model="lr", scorer="python")
+    assert p.stage("score-python", [over("esmm", "python"), ok]) is None
+    assert p.not_computed == {"python": {"esmm"}, "go": set(), "int8": set()}
+    compared, skipped = p.compared()
+    assert len(compared) == 11 and len(skipped) == 5
+    assert all(f.startswith("final-esmm-3-seed") for f in skipped)
+    (stats,) = p.statistics("stats-h1")
+    assert argv_value(stats.argv, "--python-not-computed") == ["esmm"]
+    assert "--go-not-computed" not in stats.argv
+    (line,) = pipeline.read_stage_lines(tmp_path / "out")
+    assert line["status"] == pipeline.OVER_LIMIT and line["exit_code"] == 3
+
+
+def test_go_scores_over_the_limit_leave_the_models_replays_unrun(tmp_path: Path) -> None:
+    p = stages(tmp_path)
+    assert p.stage("score-go", [over("prod", "go")]) is None
+    runs = p.replay()
+    assert len(runs) == 132 - 60
+    assert {argv_value(r.argv, "--model")[0] for r in runs} == {"lr", "esmm"}
+    assert p.compared()[1] == [
+        f for f, m, i in pipeline.graph_list(GRAPHS) if m == "prod" and not i
+    ]
+
+
+def test_int8_over_the_limit_reaches_the_int8_change_only(tmp_path: Path) -> None:
+    p = stages(tmp_path)
+    assert p.stage("score-python", [over("lr", "int8")]) is None
+    assert p.compared()[1] == [] and len(p.replay()) == 132
+    (stats,) = p.statistics("stats-h1")
+    assert argv_value(stats.argv, "--int8-not-computed") == ["lr"]
+
+
+def test_a_statistics_process_over_the_limit_twice_stops_the_pipeline(tmp_path: Path) -> None:
+    p = stages(tmp_path)
+    assert p.stage("stats-h2", [over(None, None)]) == pipeline.EXIT_OVER_MEMORY
+
+
+def test_a_failed_process_stops_the_pipeline_with_exit_code_1(tmp_path: Path) -> None:
+    p = stages(tmp_path)
+    failing = pipeline.Process((sys.executable, "-c", "raise SystemExit(7)"), model="lr")
+    assert p.stage("score-python", [failing]) == pipeline.EXIT_FAILED
+
+
+def test_replays_use_the_selected_configurations_and_the_roles_plan(tmp_path: Path) -> None:
+    for role, plan in (
+        (pipeline.VALIDATION, "plan-days-00-18"),
+        (pipeline.TEST, "plan-days-00-21"),
+    ):
+        runs = stages(tmp_path / role.name, role).replay()
+        assert len(runs) == 132
+        for run in runs:
+            model = argv_value(run.argv, "--model")[0]
+            pacer = argv_value(run.argv, "--pacer")[0]
+            index = {"none": "0", "pid": "23", "dual": "9"}[pacer]
+            assert argv_value(run.argv, "--index") == [index]
+            assert len(argv_value(run.argv, "--scores")) == (2 if model == "prod" else 1)
+            assert (argv_value(run.argv, "--seed") == []) == (model == "lr")
+            assert Path(argv_value(run.argv, "--plan")[0]).name.startswith(plan)
+        lr = [r for r in runs if argv_value(r.argv, "--model") == ["lr"]]
+        assert [Path(s).name for s in argv_value(lr[0].argv, "--scores")] == ["trial-lr-2"]
+        prod = [r for r in runs if argv_value(r.argv, "--model") == ["prod"]][0]
+        assert [Path(s).name for s in argv_value(prod.argv, "--scores")] == [
+            "final-ctr-deepfm-5-seed0",
+            "final-cvr-deepfm-7-seed0",
+        ]
+
+
+def test_the_stage_names_are_those_of_d074() -> None:
+    assert pipeline.STAGES == (
+        "ingest",
+        "score-python",
+        "score-go",
+        "compare-scores",
+        "replay",
+        "stats-h1",
+        "stats-h2",
+        "stats-h3",
+        "stats-pacing",
+    )
+    assert pipeline.STAGES[5:] == pipeline.STATISTICS

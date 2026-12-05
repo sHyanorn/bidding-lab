@@ -354,3 +354,19 @@ def test_a_test_role_without_the_dev_file_is_refused(study: dict[str, Any], tmp_
         ingest.ingest(
             TEST, [path], [sha256_file(path)], [], vocabularies, sha256, 1e-5, {}, tmp_path
         )
+
+
+def test_the_rehearsal_source_is_ingested_with_its_own_counts(
+    study: dict[str, Any], tmp_path: Path
+) -> None:
+    source = tmp_path / "rehearsal.parquet"
+    days = synthetic.rehearsal_source(study["data"] / "features", source, rows=6_000)
+    counts = tmp_path / "counts.json"
+    counts.write_text(json.dumps({"days": days}), encoding="utf-8")
+    assert [d["day"] for d in days] == list(range(22, 29))
+    assert sum(d["rows"] for d in days) == 6_000 and all(d["click_lc"] > 0 for d in days)
+    run(study, TEST, tmp_path, source=source, source_sha256=sha256_file(source), counts=counts)
+    x = read_rows(tmp_path / "rows-test").columns["x"]
+    assert (x > 0).all()  # every value inside its vocabulary
+    labels = read_labels(tmp_path / "labels-test")
+    assert labels.meta["normaliser_days"] == [0, 28] and labels.columns["ua_weight"].sum() > 0

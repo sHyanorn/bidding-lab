@@ -2,8 +2,9 @@
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
 encoded features, the determinism run, the search, the pairs, the selection, the final fits,
 the pacing steps (configuration file, rows and plan tables, reference replay, pacer selection),
-the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, and
-the comparisons of Go's scores and replays with Python's and the tuning records they gate."""
+the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, the
+comparisons of Go's scores and replays with Python's and the tuning records they gate, and the dry
+run of the main read with the steps its pipeline starts as child processes."""
 
 import argparse
 import dataclasses
@@ -16,7 +17,20 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor, compare, determinism, features, pacing, selection, serving, train
+from bidding_lab import (
+    anchor,
+    compare,
+    determinism,
+    features,
+    ingest,
+    pacing,
+    pipeline,
+    selection,
+    serving,
+    steps,
+    synthetic,
+    train,
+)
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -199,6 +213,53 @@ def compare_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def pipeline_command(args: argparse.Namespace) -> int:
+    """`dry-run` (PREREGISTRATION 4, R5) and the steps the pipeline runs as child processes
+    (D074): `stage-ingest`, `stage-compare` and `stage-stats`."""
+    if args.command == "dry-run":
+        out_dir = args.out_dir or args.data / pipeline.DRY_RUN_DIR
+        code = pipeline.dry_run(
+            args.repo, args.data, args.replay, args.library, out_dir, args.replicates
+        )
+        print(f"dry run ended with exit code {code}; stage lines in {out_dir}")
+        return code
+    if args.command == "rehearse":
+        out_dir = args.out_dir or args.data / pipeline.REHEARSAL_DIR
+        code = pipeline.rehearse(
+            args.repo, args.data, args.replay, args.library, out_dir, args.rows, args.replicates
+        )
+        print(f"rehearsal ended with exit code {code}; wrote {args.repo / pipeline.REHEARSAL}")
+        return code
+    if args.command == "stage-ingest":
+        pa.set_cpu_count(1)
+        pa.set_io_thread_count(1)
+        role = steps.ROLES[args.role]
+        found = ingest.run(
+            args.repo,
+            role,
+            args.dev,
+            args.source,
+            args.source_sha256,
+            args.vocabularies,
+            args.counts,
+            args.out_dir,
+        )
+        print(json.dumps({"rows": found[0], "labels": found[1]}))
+        return 0
+    if args.command == "stage-compare":
+        steps.compare_scores(args.repo, args.rows, args.python, args.go, args.graph, args.out)
+        return 0
+    not_computed = {
+        pipeline.PYTHON: args.python_not_computed,
+        pipeline.GO: args.go_not_computed,
+        pipeline.INT8: args.int8_not_computed,
+    }
+    steps.statistics(
+        args.stage, args.repo, steps.ROLES[args.role], args.out_dir, args.replicates, not_computed
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bidding-lab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -358,6 +419,49 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--runs", type=Path, required=True, help="directory of the Go command's records")
     p.add_argument("--check", type=Path, help=f"default: <repo>/{compare.REPLAY_CHECK}")
+    p = commands.add_parser(
+        "dry-run", help="every output on validation days 19 to 21; records/dry-run.json (R5)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
+    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
+    p = commands.add_parser(
+        "rehearse", help="the pipeline with the test role on synthetic rows; records/rehearsal.json"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.REHEARSAL_DIR}")
+    p.add_argument("--rows", type=int, default=synthetic.REHEARSAL_ROWS)
+    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
+    p = commands.add_parser("stage-ingest", help="pipeline step: rows and labels tables (D073)")
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
+    p.add_argument("--dev", type=Path, required=True, help="the file of days 0 to 21")
+    p.add_argument("--source", type=Path, required=True, help="the file of the role's rows")
+    p.add_argument("--source-sha256", required=True)
+    p.add_argument("--vocabularies", type=Path, required=True)
+    p.add_argument("--counts", type=Path, required=True, help="count record of the test role")
+    p.add_argument("--out-dir", type=Path, required=True)
+    p = commands.add_parser("stage-compare", help="pipeline step: Go's scores against Python's")
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--rows", type=Path, required=True)
+    p.add_argument("--python", type=Path, required=True)
+    p.add_argument("--go", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--graph", nargs="+", required=True)
+    p = commands.add_parser("stage-stats", help="pipeline step: one family's statistics (D075)")
+    p.add_argument("stage", choices=pipeline.STATISTICS)
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
+    p.add_argument("--out-dir", type=Path, required=True)
+    p.add_argument("--replicates", type=int, required=True)
+    for kind in (pipeline.PYTHON, pipeline.GO, pipeline.INT8):
+        p.add_argument(f"--{kind}-not-computed", nargs="+", default=[], choices=pipeline.KINDS)
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -420,6 +524,8 @@ def main(argv: list[str] | None = None) -> int:
         return pacing_command(args)
     if args.command in ("scores-check", "replay-check", "pacing-trials"):
         return compare_command(args)
+    if args.command in ("dry-run", "rehearse", "stage-ingest", "stage-compare", "stage-stats"):
+        return pipeline_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0

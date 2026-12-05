@@ -9,13 +9,15 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import pyarrow as pa
+import pyarrow.parquet as pq
 import torch
 from scipy.special import expit
 
 from bidding_lab import features, models, pacing, serving
 from bidding_lab.anchor import write_json
-from bidding_lab.checks import run_checks
-from bidding_lab.counts import write_counts
+from bidding_lab.checks import SCHEMA, STUDY_COLUMNS, run_checks
+from bidding_lab.counts import last_click, write_counts
 from bidding_lab.data import COLUMNS, FILE_NAME, sha256_file
 from bidding_lab.features import FIELDS, VALIDATION_DAYS
 from bidding_lab.selection import FINALS_SUMMARY
@@ -313,3 +315,154 @@ def study_data(
         {"lambda": {"registered": {"lambda": SYNTHETIC_LAMBDA}}},
     )
     return data, repo
+
+
+# The end-to-end run of the M5 pipeline (plan M5.3): every input of `dry-run` and of the main
+# read, written by the commands' own functions from one synthetic archive of days 0 to 29.
+
+PIPELINE_SELECTION = {"lr": 2, "ctr": 5, "cvr": 7, "esmm": 3}
+PIPELINE_PACERS = {"pid": 23, "dual": 9}
+
+
+def pipeline_models(sizes: Sequence[int]) -> dict[str, models.DeepFM | models.ESMM | models.LR]:
+    """LR's selected trial and five seeds of CTR-DeepFM, CVR-DeepFM and ESMM, small, with weights
+    spread so that scores vary, under the frozen models' file names of `PIPELINE_SELECTION`."""
+    s = PIPELINE_SELECTION
+    found: dict[str, models.DeepFM | models.ESMM | models.LR] = {}
+    torch.manual_seed(0)
+    found[f"trial-lr-{s['lr']}.pt"] = models.LR(sizes)
+    for seed in range(5):
+        found[f"final-ctr-deepfm-{s['ctr']}-seed{seed}.pt"] = models.DeepFM(sizes, 4, [8], 0.0)
+        found[f"final-cvr-deepfm-{s['cvr']}-seed{seed}.pt"] = models.DeepFM(sizes, 4, [8], 0.0)
+        found[f"final-esmm-{s['esmm']}-seed{seed}.pt"] = models.ESMM(sizes, 4, [8], 0.0)
+    with torch.no_grad():
+        for model in found.values():
+            if isinstance(model, models.LR):
+                model.coef.normal_(0, 0.5)
+                model.intercept.fill_(-2.0)
+            else:
+                for p in model.parameters():
+                    p.normal_(0, 0.3)
+    return found
+
+
+def pipeline_study(
+    directory: Path, rows: int = 150_000, seed: int = 0, commit: str = "0" * 40
+) -> tuple[Path, Path]:
+    """`study_data` of `linked_rows`, then in the data directory the validation rows table and
+    the four plan tables of M4, the 16 models and their 32 graphs; in the repository
+    `records/plan.json`, `records/finals.json`, `records/exports.json`,
+    `records/selection.json`, `config/pacing.json` and `records/pacing.json` (the configurations
+    of `PIPELINE_PACERS` for every model and `r`), and the anchor's label."""
+    versions = installed_versions()
+    data, repo = study_data(directory, linked_rows(rows, 30, seed), versions, commit)
+    records = repo / "records"
+    m4 = data / pacing.M4_DIR
+    pacing.validation_rows(
+        data,
+        records / "checks.json",
+        records / "vocabulary.json",
+        data / "features",
+        m4 / pacing.ROWS_TABLE,
+    )
+    pacing.plans(
+        data, records / "checks.json", m4 / pacing.ROWS_TABLE, m4, records / "plan.json", commit
+    )
+    vocabulary = json.loads((records / "vocabulary.json").read_text(encoding="utf-8"))
+    models_dir = data / "m3"
+    models_dir.mkdir()
+    files = {}
+    for name, model in pipeline_models(vocabulary["table_sizes"]).items():
+        models.save(model, models_dir / name)
+        files[name] = sha256_file(models_dir / name)
+    write_json(records / "finals.json", {"files": files})
+    serving.export(repo, models_dir, m4 / "graphs", versions, commit)
+    s = PIPELINE_SELECTION
+    write_json(
+        records / "selection.json",
+        {
+            "lr": {"index": s["lr"]},
+            "prod": {"ctr_index": s["ctr"], "cvr_index": s["cvr"]},
+            "esmm": {"index": s["esmm"]},
+        },
+    )
+    config = pacing.write_config(repo, repo / pacing.CONFIG)
+    by_index = {p: {c["index"]: c for c in config[p]} for p in PIPELINE_PACERS}
+    selected = {
+        model: {
+            str(r): {p: by_index[p][i] for p, i in PIPELINE_PACERS.items()} for r in pacing.R_VALUES
+        }
+        for model in pacing.MODELS
+    }
+    write_json(
+        records / "pacing.json",
+        {"config_sha256": sha256_file(repo / pacing.CONFIG), "selected": selected},
+    )
+    anchor = repo / "results" / "anchor.json"
+    write_json(anchor, {**json.loads(anchor.read_text(encoding="utf-8")), "label": "reproduced"})
+    return data, repo
+
+
+# The rehearsal's source (D079, D088): rows of the test file's shape, values inside the frozen
+# vocabularies, written in R2's schema with its own counts.
+
+REHEARSAL_ROWS = 3_537_873
+REHEARSAL_GROUP = 1 << 17
+# Rates of the test days (records/counts.json): clicks and conversion rows per row; lc per
+# attributed conversion row comes from click positions drawn below.
+REHEARSAL_CLICK_RATE = 0.366
+REHEARSAL_CONVERSION_RATE = 0.05
+
+
+def rehearsal_source(
+    vocabularies_dir: Path, out: Path, rows: int = REHEARSAL_ROWS, seed: int = 0
+) -> list[dict[str, int]]:
+    """Write `rows` synthetic rows of days 22 to 28 to the Parquet file `out` in R2's schema and
+    file order, and return their counts per day as R0 counts them (`rows`, `clicks`,
+    `conversion_rows`, `lc`, `click_lc`). Campaigns and `cat1` to `cat9` are drawn uniformly
+    from the frozen vocabularies and `time_since_last_click` from the times of the buckets the
+    vocabulary of `time_bucket` holds, so every value is inside a vocabulary."""
+    rng = np.random.default_rng([seed, 22])
+    timestamp = np.sort(rng.integers(22 * pacing.DAY, 29 * pacing.DAY, rows))
+    columns: dict[str, npt.NDArray[Any]] = {"timestamp": timestamp}
+    for field in ("campaign", *(f"cat{i}" for i in range(1, 10))):
+        vocabulary = np.load(vocabularies_dir / f"vocabulary-{field}.npy")
+        columns[field] = vocabulary[rng.integers(0, vocabulary.size, rows)]
+    click = (rng.random(rows) < REHEARSAL_CLICK_RATE).astype(np.int64)
+    conversion = (rng.random(rows) < REHEARSAL_CONVERSION_RATE).astype(np.int64)
+    attribution = conversion * (rng.random(rows) < 0.5)
+    click_nb = np.where(conversion == 1, rng.integers(1, 5, rows), -1)
+    click_pos = np.where(conversion == 1, rng.integers(0, 4, rows) % np.maximum(click_nb, 1), -1)
+    buckets = np.load(vocabularies_dir / "vocabulary-time_bucket.npy")
+    bucket = buckets[rng.integers(0, buckets.size, rows)]
+    # A time inside bucket b: 0 is t < 0, b >= 1 is 2^(b-1) - 1 <= t < 2^b - 1.
+    low = np.where(bucket == 0, -1.0, 2.0 ** (np.maximum(bucket, 1) - 1) - 1)
+    columns |= {
+        "uid": rng.integers(0, 10**6, rows),
+        "conversion": conversion,
+        "conversion_timestamp": np.where(conversion == 1, timestamp + 3_600, -1),
+        "conversion_id": np.where(conversion == 1, rng.integers(0, rows // 3, rows), -1),
+        "attribution": attribution,
+        "click": click,
+        "click_pos": click_pos,
+        "click_nb": click_nb,
+        "cost": 0.0003 * rng.exponential(1.0, rows) * (rng.random(rows) > 0.15),
+        "cpo": rng.uniform(0.5, 50.0, rows),
+        "time_since_last_click": low,
+    }
+    table = pa.table({c: columns[c] for c in STUDY_COLUMNS}, schema=SCHEMA)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(
+        table, out, row_group_size=REHEARSAL_GROUP, compression="zstd", write_statistics=True
+    )
+    day = timestamp // pacing.DAY
+    lc = last_click(attribution, click_pos, click_nb)
+    weights = {"clicks": click, "conversion_rows": conversion, "lc": lc, "click_lc": click * lc}
+    return [
+        {
+            "day": d,
+            "rows": int((day == d).sum()),
+            **{k: int(w[day == d].sum()) for k, w in weights.items()},
+        }
+        for d in range(22, 29)
+    ]

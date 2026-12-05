@@ -11,7 +11,7 @@ import hashlib
 import json
 import math
 import shutil
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -113,19 +113,35 @@ def checked_shape(
             raise TableRefused(f"column {name}: shape {shape}; expected {list(dims)} with {bound}")
 
 
-def read_table(directory: Path, kind: str, schema: Schema) -> Table:
+def file_sha256(path: Path) -> tuple[int, str]:
+    """Bytes and SHA-256 of a file read in chunks, none of it kept."""
+    digest, size = hashlib.sha256(), 0
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+            size += len(chunk)
+    return size, digest.hexdigest()
+
+
+def read_table(
+    directory: Path, kind: str, schema: Schema, only: Collection[str] | None = None
+) -> Table:
     """The columns of the table at `directory`, after its header matches `kind` and `schema` and
-    every column file matches its header's bytes and SHA-256."""
+    every column file matches its header's bytes and SHA-256. With `only`, every column is
+    checked and only those named are returned; the others are hashed without being kept."""
     header, sha256 = read_header(directory)
     if (header.get("format"), header.get("kind")) != (FORMAT, kind):
         raise TableRefused(
             f"{directory}: format {header.get('format')!r}, kind {header.get('kind')!r}; "
             f"expected {FORMAT!r}, {kind!r}"
         )
-    found = [(c["name"], c["dtype"]) for c in header["columns"]]
+    names = [(c["name"], c["dtype"]) for c in header["columns"]]
     expected = [(name, dtype) for name, dtype, _ in schema]
-    if found != expected:
-        raise TableRefused(f"{directory}: columns {found}; expected {expected}")
+    if names != expected:
+        raise TableRefused(f"{directory}: columns {names}; expected {expected}")
+    unknown = set(only or ()) - {name for name, _, _ in schema}
+    if unknown:
+        raise ValueError(f"{sorted(unknown)}: not columns of {kind} tables")
     bound: dict[str, int] = {}
     columns: dict[str, npt.NDArray[Any]] = {}
     for column, (name, dtype, dims) in zip(header["columns"], schema, strict=True):
@@ -139,12 +155,19 @@ def read_table(directory: Path, kind: str, schema: Schema) -> Table:
         file = column["file"]
         if Path(file).name != file:
             raise TableRefused(f"column {name}: file {file!r} is not a name inside {directory}")
-        data = (directory / file).read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if (len(data), digest) != (size, column["sha256"]):
+        kept = only is None or name in only
+        data = (directory / file).read_bytes() if kept else None
+        found = (
+            file_sha256(directory / file)
+            if data is None
+            else (len(data), hashlib.sha256(data).hexdigest())
+        )
+        if found != (size, column["sha256"]):
             raise TableRefused(
-                f"{directory / file}: {len(data)} bytes, SHA-256 {digest}; the header has "
+                f"{directory / file}: {found[0]} bytes, SHA-256 {found[1]}; the header has "
                 f"{size} and {column['sha256']}"
             )
-        columns[name] = np.frombuffer(data, dtype=np.dtype(dtype).newbyteorder("<")).reshape(shape)
+        if data is not None:
+            dtype_le = np.dtype(dtype).newbyteorder("<")
+            columns[name] = np.frombuffer(data, dtype=dtype_le).reshape(shape)
     return Table(columns, header["meta"], sha256)
