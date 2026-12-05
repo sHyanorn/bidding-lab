@@ -139,3 +139,39 @@ Format: ID, date, decision, rationale, alternatives. Append new decisions at the
 - Decision: a value is missing when its field is empty or one of pyarrow's default null strings (the list is recorded in `records/checks.json`), or when a float column (`cost`, `cpo`, `time_since_last_click`) parses to NaN; a row with a missing value in any of the 21 used columns is removed (S5a) and counted once per such column. S5c's share is the rows with `cpo <= 0` over all rows kept after S5a, on every day of the file (0 to 30); the shares on days 0 to 28 and 22 to 28 are reported beside it
 - Rationale: PREREGISTRATION 11 applies S5 "at R2, on all rows", and R2 reads all rows (PREREGISTRATION 4); S5a removes rows "from every step", so S5c counts the rows that remain. pyarrow's null strings are what the reader already treats as missing in a numeric column; with a shorter list a field such as `NA` would stop the read as a conversion error. A NaN price or value gives no utility, so it is missing like an empty field
 - Alternatives: empty fields only (`NA` or `NaN` stops the read); the share over days 0 to 28 (the days the study uses, but S5 is on all rows); the share over rows before S5a (counts rows that no step uses)
+
+## D024 The anchor read checks, commits its entry, then opens the test file
+- Date: 2026-12-05
+- Decision: the command `read-anchor` checks the versions (PREREGISTRATION 13), that the registration commit `3f2c580` is an ancestor of HEAD, that the working tree is clean, that `records/reads.jsonl` has no entry for R4, and that both Parquet files have the size and SHA-256 recorded in `records/checks.json`. It then appends the entry `{read, utc, commit, manifest_sha256, dev_sha256, test_sha256}`, with `manifest_sha256` null, commits it, and only then opens the test file. A rerun after an interruption takes `--interrupted`: it needs an earlier R4 entry, no `results/anchor.json`, and a line in `docs/AMENDMENTS.md` naming the earlier entry's UTC time; its own entry names the read it reruns
+- Rationale: PREREGISTRATION 12 asks that the entry be "committed before the read starts" and that the command find no entry for the read; checking first and committing second meets both. The manifest belongs to the main read's frozen set (PREREGISTRATION 6), so R4 has none; the two Parquet hashes record which files the read opened. Section 12 records an interrupted rerun in AMENDMENTS.md; requiring the line before the rerun ties it to the entry it reruns
+- Alternatives: an entry committed by hand before the command (the check for no entry would then always fail); the archive's SHA-256 instead of the Parquet files' (the read opens the Parquet files)
+
+## D025 The U_A normaliser sums over days 0 to 28
+- Date: 2026-12-05
+- Decision: under `U_A` a row's weight is its bid factor divided by the sum of the bid factors of its conversion's rows with `attribution = 1` on days 0 to 28, the rows of the two Parquet files; in the development run, which reads only the first file, on days 0 to 21. The anchor reports how many attributed conversions of the test days also have such rows on days 0 to 21
+- Rationale: METHODS 8 defines the weight by "the bf of its rows" without naming the days. The notebook sums over the whole file, days 0 to 30 (cells 18 and 20), but PREREGISTRATION 4 copies no row after day 28, so days 0 to 28 are the rows the registration allows. The notebook's use of days 29 and 30 is listed among the causes of any gap
+- Alternatives: the test days only (leaves out rows the notebook used and the registration allows); the whole file (reads days 29 and 30, which PREREGISTRATION 4 excludes)
+
+## D026 λ found with the exact derivative: two readings, both reported
+- Date: 2026-12-05
+- Decision: the registered λ, which every bid factor uses, is the notebook's call with its gradient function `attr_nllh_grad` (METHODS 5.1). Beside it the anchor reports two descriptive values: the same call with the exact derivative in place of `attr_nllh_grad`, and the root of the exact derivative by `brentq`, the maximum-likelihood λ. Each is recorded at full precision with the optimiser's fields
+- Rationale: METHODS 5.1 reports "the λ found with the exact derivative" without fixing how it is found. Below 1e-5 the projected gradient of the bounded problem is under L-BFGS-B's default tolerance of 1e-5, so the same call stops early; on synthetic data drawn from the notebook's model it stopped 10% to 460% above the maximum-likelihood λ. The two readings can differ, so both are reported, fixed before λ is fitted on the data
+- Alternatives: the same call only (not the minimiser when λ is below 1e-5); the root only (not the notebook's call)
+
+## D027 Two variants of the anchor, declared before the read
+- Date: 2026-12-05
+- Decision: two variants are declared in code (`anchor.VARIANTS`) before the read entry, computed in R4 at `2^18` on the same files and rows as the registered anchor, and reported beside it without a label: `solver_0_19`, both bidders fitted by scikit-learn 0.19's lbfgs rule (the summed log loss plus `||w||^2 / (2C)`, `scipy.optimize.fmin_l_bfgs_b` with pgtol 1e-4, factr 1e7, maxls 20, at most 100 iterations) with the registered λ; and `lambda_mle`, every bid factor (AB's bids and the `U_A` and `U_A*` weights) at the maximum-likelihood λ of D026, with the registered fits
+- Rationale: PREREGISTRATION 7 lists solver iterations and λ among the causes looked for when the label is not "reproduced", and only R4 and R6 see test days. scikit-learn 1.9.1 minimises the mean loss with gtol 1e-4; at about 1.1e7 training rows that is about 1e7 times looser, in units of the summed loss, than 0.19's pgtol of 1e-4, so the registered fits may stop earlier than the notebook's did. The variants read nothing the registered run does not read
+- Alternatives: no variants (these causes could then be examined only in R6, or not at all); variants added after the label (post hoc, PREREGISTRATION 16)
+
+## D028 Percentiles and draws of the anchor's bootstrap
+- Date: 2026-12-05
+- Decision: the anchor's 95% intervals and half-widths `h_b` take the notebook's index rule (cell 13): of B sorted replicate values, those at positions `int(0.025 B)` and `int(0.975 B)` counted from 0, which are 50 and 1950 for B = 2,000. Row replicate `q` draws `default_rng([20261203, 8, q]).integers(0, n, n)`, used as a draw count per row and shared by every sum of both bidders. The intervals with campaigns as the unit draw `default_rng([20261203, 7, q]).integers(0, K, K)` over the K campaigns of the test rows in sorted order, each row weighted by its campaign's draw count
+- Rationale: METHODS 12 defines `h_b` by "the notebook's definition" of the ± in Table 2 (cell 29), whose bootstrap takes the sorted values at these positions without interpolation; one rule for the intervals and `h_b` keeps `t_LC` on the footing of `t_A`. METHODS 12 fixes the seeds but not the draw; `integers(0, n, n)` is the notebook's `np.random.randint(0, n, n)` with a seeded generator
+- Alternatives: numpy's interpolated percentiles (not the notebook's rule); `choice` for the draws (the same distribution, another stream)
+
+## D029 Precision and order of the anchor's sums
+- Date: 2026-12-05
+- Decision: the bidders' predictions stay float64, as scikit-learn returns them and the notebook uses them. Every sum of the anchor is added in row order by `utility.row_order_sum`: utilities per test day and over the test days, the mean prediction in calibration, and each replicate sum
+- Rationale: METHODS 5.1 builds the bidders as the notebook does, a narrower rule for the anchor than METHODS 1's float32 predictions for the networks. Row order makes each sum independent of how numpy splits an array for pairwise summation (METHODS 1)
+- Alternatives: float32 predictions (METHODS 1's rule for the networks, not the notebook's computation); numpy's pairwise sums (their last bits depend on the array's length and layout)
