@@ -205,3 +205,81 @@ def statistics(
     else:
         raise ValueError(f"{stage!r}: expected one of {pipeline.STATISTICS}")
     write_json(out_dir / f"{stage}.json", part)
+
+
+# The dry run's known answers against M4 on the validation rows (plan M5.3; D087).
+
+
+def columns_of(directory: Path) -> dict[str, tuple[str, list[int], str]]:
+    """Each column's dtype, shape and SHA-256 from a table's header."""
+    header, _ = tables.read_header(directory)
+    return {c["name"]: (c["dtype"], c["shape"], c["sha256"]) for c in header["columns"]}
+
+
+def differing_columns(found: Path, m4: Path) -> list[str]:
+    a, b = columns_of(found), columns_of(m4)
+    return sorted(name for name in a.keys() | b.keys() if a.get(name) != b.get(name))
+
+
+def check_dry_run(repo: Path, dry_dir: Path, m4_dir: Path) -> dict[str, Any]:
+    """The dry run's tables against M4's of the same validation rows, column by column by the
+    SHA-256 their headers hold (header SHA-256 differ, since the metas name other inputs): the
+    rows table; the 32 Python and 16 Go scores tables; the 132 replay tables, `multiplier`
+    reported apart (D053's update); the seed-0 totals at 24 slices against the utilities of
+    `records/pacing.json` as float64 values; each int8 graph's largest difference from its
+    float32 graph against `records/exports.json`. Returns the differences found, by check."""
+    role = pipeline.VALIDATION
+    graphs = hy.Graphs.from_selection(load(repo / pipeline.SELECTION))
+    found: dict[str, Any] = {}
+    found["rows"] = differing_columns(dry_dir / f"rows-{role.name}", m4_dir / pacing.ROWS_TABLE)
+    scores: dict[str, list[str]] = {}
+    for file, _, is_int8 in pipeline.graph_list(graphs):
+        for scorer in (PYTHON, GO) if not is_int8 else (PYTHON,):
+            stem = Path(file).stem
+            name = f"{SCORES_DIRS[scorer]}/{stem}"
+            differ = differing_columns(dry_dir / name, m4_dir / SCORES_DIRS[scorer] / stem)
+            if differ:
+                scores[name] = differ
+    found["scores"] = scores
+    selected = load(repo / pacing.PACING)["selected"]
+    replays: dict[str, list[str]] = {}
+    multipliers: list[str] = []
+    totals: dict[str, Any] = {}
+    for model, seed, r, pacer, slices in hy.replay_keys():
+        index = pipeline.pacer_index(selected, model, r, pacer)
+        name = pipeline.replay_name(model, seed, r, pacer, index, slices)
+        directory = dry_dir / pipeline.REPLAYS_DIR / name
+        differ = differing_columns(directory, m4_dir / pipeline.REPLAYS_DIR / name)
+        if "multiplier" in differ:
+            multipliers.append(name)
+        if [d for d in differ if d != "multiplier"]:
+            replays[name] = [d for d in differ if d != "multiplier"]
+        if seed in (None, 0) and slices == 24:
+            utility = tables.read_header(directory)[0]["meta"]["totals"]["utility"]
+            recorded = selected[model][str(r)][pacer]["utility"]
+            if utility != recorded:
+                totals[name] = {"dry_run": utility, "records/pacing.json": recorded}
+    found |= {"replays": replays, "multipliers_differ": multipliers, "totals": totals}
+    record = {
+        Path(g["model_file"]).stem: g["int8_float32"]
+        for g in load(repo / serving.EXPORTS)["agreement"]["graphs"]
+        if "int8_float32" in g
+    }
+    int8_found: dict[str, Any] = {}
+    for file, _, is_int8 in pipeline.graph_list(graphs):
+        if is_int8:
+            continue
+        stem = Path(file).stem
+        f32 = tables.read_header(dry_dir / SCORES_DIRS[PYTHON] / stem)[0]
+        outputs = [c["name"] for c in f32["columns"]]
+        schema = [(o, "float32", ("n",)) for o in outputs]
+        a = tables.read_table(dry_dir / SCORES_DIRS[PYTHON] / stem, "scores", schema)
+        b = tables.read_table(dry_dir / SCORES_DIRS[PYTHON] / f"{stem}.int8", "scores", schema)
+        for o in outputs:
+            largest = serving.largest(b.columns[o], a.columns[o])[0]
+            if largest != record[stem][o]["largest_difference"]:
+                expected = record[stem][o]["largest_difference"]
+                int8_found[f"{stem} {o}"] = {"dry_run": largest, "records/exports.json": expected}
+    found["int8_largest_difference"] = int8_found
+    found["equal"] = not any(v for k, v in found.items() if k != "multipliers_differ")
+    return found

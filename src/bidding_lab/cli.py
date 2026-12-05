@@ -230,11 +230,19 @@ def pipeline_command(args: argparse.Namespace) -> int:
         )
         print(f"rehearsal ended with exit code {code}; wrote {args.repo / pipeline.REHEARSAL}")
         return code
+    if args.command == "check-dry-run":
+        found = steps.check_dry_run(
+            args.repo,
+            args.dry_run_dir or args.data / pipeline.DRY_RUN_DIR,
+            args.m4_dir or args.data / pacing.M4_DIR,
+        )
+        print(json.dumps(found, indent=2))
+        return 0 if found["equal"] else 1
     if args.command == "stage-ingest":
         pa.set_cpu_count(1)
         pa.set_io_thread_count(1)
         role = steps.ROLES[args.role]
-        found = ingest.run(
+        written = ingest.run(
             args.repo,
             role,
             args.dev,
@@ -244,7 +252,7 @@ def pipeline_command(args: argparse.Namespace) -> int:
             args.counts,
             args.out_dir,
         )
-        print(json.dumps({"rows": found[0], "labels": found[1]}))
+        print(json.dumps({"rows": written[0], "labels": written[1]}))
         return 0
     if args.command == "stage-compare":
         steps.compare_scores(args.repo, args.rows, args.python, args.go, args.graph, args.out)
@@ -438,6 +446,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.REHEARSAL_DIR}")
     p.add_argument("--rows", type=int, default=synthetic.REHEARSAL_ROWS)
     p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
+    p = commands.add_parser(
+        "check-dry-run", help="the dry run's tables and totals against M4's (known answers)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--dry-run-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
+    p.add_argument("--m4-dir", type=Path, help=f"default: <data>/{pacing.M4_DIR}")
     p = commands.add_parser("stage-ingest", help="pipeline step: rows and labels tables (D073)")
     p.add_argument("--repo", type=Path, required=True)
     p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
@@ -524,7 +539,14 @@ def main(argv: list[str] | None = None) -> int:
         return pacing_command(args)
     if args.command in ("scores-check", "replay-check", "pacing-trials"):
         return compare_command(args)
-    if args.command in ("dry-run", "rehearse", "stage-ingest", "stage-compare", "stage-stats"):
+    if args.command in (
+        "dry-run",
+        "rehearse",
+        "check-dry-run",
+        "stage-ingest",
+        "stage-compare",
+        "stage-stats",
+    ):
         return pipeline_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
