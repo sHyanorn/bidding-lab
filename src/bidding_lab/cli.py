@@ -1,5 +1,5 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
-whole-file checks of R2."""
+whole-file checks of R2, the anchor on days 0 to 21 (R3)."""
 
 import argparse
 import json
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pyarrow as pa
 
+from bidding_lab import anchor
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -27,6 +28,7 @@ from bidding_lab.versions import check_versions
 DEFAULT_COUNTS = Path("records/counts.json")
 DEFAULT_CONVERSION_COUNTS = Path("records/conversion-counts.json")
 DEFAULT_CHECKS = Path("records/checks.json")
+DEFAULT_ANCHOR_DEV = Path("records/anchor-dev.json")
 THREADS = 2
 
 
@@ -52,10 +54,14 @@ def conversions(archive: Path, out: Path) -> None:
     print(json.dumps(record, indent=2))
 
 
-def checks(data_dir: Path, counts_path: Path, out: Path, commit: str) -> int:
-    """Step R2. Exit 2 when S5c ends the study, 0 otherwise."""
+def check_commit(commit: str) -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError(f"commit {commit!r}: expected 40 lowercase hex digits")
+
+
+def checks(data_dir: Path, counts_path: Path, out: Path, commit: str) -> int:
+    """Step R2. Exit 2 when S5c ends the study, 0 otherwise."""
+    check_commit(commit)
     refuse_existing(data_dir)
     versions, sha256 = checked_archive(data_dir / FILE_NAME)
     pa.set_cpu_count(THREADS)
@@ -66,6 +72,19 @@ def checks(data_dir: Path, counts_path: Path, out: Path, commit: str) -> int:
     out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print("\n".join(summary(record)))
     return 2 if record["study_ends"] else 0
+
+
+def anchor_dev(
+    data_dir: Path, checks_path: Path, out: Path, commit: str, bits: int | None, threads: int
+) -> int:
+    """Step R3 on days 0 to 21: lambda, then with `bits` the anchor on test day 21. Exit 3 when
+    the run went over its memory limit, 0 otherwise."""
+    check_commit(commit)
+    pa.set_cpu_count(threads)
+    record = json.loads(checks_path.read_text(encoding="utf-8"))
+    code = anchor.dev(data_dir, record, out, commit, bits, threads)
+    print(f"wrote {out}")
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,6 +105,21 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--commit", required=True, help="commit of the code that runs")
     p = commands.add_parser("design", help="print PREREGISTRATION 10 values and S1 to S4")
     p.add_argument("--counts", type=Path, default=DEFAULT_COUNTS)
+    p = commands.add_parser("anchor", help="the anchor on days 0 to 21 only (R3)")
+    p.add_argument(
+        "--dev",
+        action="store_true",
+        required=True,
+        help="test day 21 trained on days 0 to 20; the anchor read is read-anchor",
+    )
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--checks", type=Path, default=DEFAULT_CHECKS)
+    p.add_argument("--out", type=Path, default=DEFAULT_ANCHOR_DEV)
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    step = p.add_mutually_exclusive_group(required=True)
+    step.add_argument("--bits", type=int, choices=sorted(anchor.MEMORY_LIMITS))
+    step.add_argument("--lambda-only", action="store_true")
+    p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
     args = parser.parse_args(argv)
 
     if args.command == "download":
@@ -102,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "checks":
         return checks(args.data, args.counts, args.out, args.commit)
+    if args.command == "anchor":
+        return anchor_dev(args.data, args.checks, args.out, args.commit, args.bits, args.threads)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
