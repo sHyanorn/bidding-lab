@@ -381,7 +381,8 @@ def pipeline_study(
     write_json(
         records / "selection.json",
         {
-            "lr": {"index": s["lr"]},
+            "records_commit": commit,
+            "lr": {"index": s["lr"], "c": 0.1},
             "prod": {"ctr_index": s["ctr"], "cvr_index": s["cvr"]},
             "esmm": {"index": s["esmm"]},
         },
@@ -396,7 +397,11 @@ def pipeline_study(
     }
     write_json(
         records / "pacing.json",
-        {"config_sha256": sha256_file(repo / pacing.CONFIG), "selected": selected},
+        {
+            "records_commit": commit,
+            "config_sha256": sha256_file(repo / pacing.CONFIG),
+            "selected": selected,
+        },
     )
     anchor = repo / "results" / "anchor.json"
     write_json(anchor, {**json.loads(anchor.read_text(encoding="utf-8")), "label": "reproduced"})

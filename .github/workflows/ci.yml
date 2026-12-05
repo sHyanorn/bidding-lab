@@ -29,7 +29,8 @@ jobs:
 
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The end-to-end run of the M5 pipeline starts about 150 Python processes (D087).
+    timeout-minutes: 40
     env:
       # D051: no fused multiply-add; the replay command refuses another build (D070).
       GOAMD64: v1
