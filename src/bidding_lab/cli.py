@@ -1,5 +1,6 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
-whole-file checks of R2, the anchor on days 0 to 21 (R3) and the anchor read (R4)."""
+whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4) and the encoded
+features of R5."""
 
 import argparse
 import json
@@ -11,7 +12,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor
+from bidding_lab import anchor, features
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -32,6 +33,9 @@ DEFAULT_COUNTS = Path("records/counts.json")
 DEFAULT_CONVERSION_COUNTS = Path("records/conversion-counts.json")
 DEFAULT_CHECKS = Path("records/checks.json")
 DEFAULT_ANCHOR_DEV = Path("records/anchor-dev.json")
+DEFAULT_VOCABULARY = Path("records/vocabulary.json")
+# Outside the repository, beside the Parquet files (DATA.md).
+FEATURES_DIR = "features"
 THREADS = 2
 
 
@@ -144,6 +148,16 @@ def main(argv: list[str] | None = None) -> int:
         help="rerun of a read whose 2^18 run went over its memory limit (S8)",
     )
     p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
+    p = commands.add_parser(
+        "features", help="vocabularies on days 0 to 18; encoded arrays of days 0 to 21"
+    )
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--checks", type=Path, default=DEFAULT_CHECKS)
+    p.add_argument("--counts", type=Path, default=DEFAULT_COUNTS)
+    p.add_argument("--out", type=Path, default=DEFAULT_VOCABULARY)
+    p.add_argument("--arrays", type=Path, help=f"default: <data>/{FEATURES_DIR}")
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
     args = parser.parse_args(argv)
 
     if args.command == "download":
@@ -171,6 +185,14 @@ def main(argv: list[str] | None = None) -> int:
         code = anchor_read(args.repo, args.data, args.rerun, runner)
         print(f"wrote {args.repo / RESULTS}")
         return code
+    if args.command == "features":
+        check_commit(args.commit)
+        pa.set_cpu_count(args.threads)
+        pa.set_io_thread_count(args.threads)
+        arrays = args.arrays or args.data / FEATURES_DIR
+        features.features(args.data, args.checks, args.counts, args.out, arrays, args.commit)
+        print(f"wrote {args.out} and {arrays}")
+        return 0
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
