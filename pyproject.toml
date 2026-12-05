@@ -52,7 +52,7 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime", "pyarrow", "pyarrow.*", "scipy", "scipy.*", "sklearn", "sklearn.*"]
+module = ["onnxruntime", "onnxruntime.*", "pyarrow", "pyarrow.*", "scipy", "scipy.*", "sklearn", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
