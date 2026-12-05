@@ -1,0 +1,93 @@
+{
+  "file": "days-00-21.parquet",
+  "sha256": "340be63c7750e821e16d72eb1a3a8b9b0f4166df7e46afb802b116ec93bdfbdc",
+  "rows_table_sha256": "1fbd6406c9c16f9b3cf6fae10ec212f592f1b129d4a95a184628de6393d9fa12",
+  "plans": [
+    {
+      "plan_days": [
+        0,
+        18
+      ],
+      "slices": 24,
+      "table": "plan-days-00-18-slices-24",
+      "header_sha256": "e9c9f7af6ca4d3a5dadd247f9b9f422ca8fe7ef99d185c459b158ec55e066703",
+      "campaigns": 675,
+      "campaigns_without_plan_spend": 0
+    },
+    {
+      "plan_days": [
+        0,
+        18
+      ],
+      "slices": 96,
+      "table": "plan-days-00-18-slices-96",
+      "header_sha256": "54d220b8a190c522e8fca4229952f8c62bacefaf7125d3e99ba142c9c9bd71e2",
+      "campaigns": 675,
+      "campaigns_without_plan_spend": 0
+    },
+    {
+      "plan_days": [
+        0,
+        21
+      ],
+      "slices": 24,
+      "table": "plan-days-00-21-slices-24",
+      "header_sha256": "ddffd8d85738cd1c090b572f08ef9832d9f349d9a92efe7a2f04625d88f6cdd3",
+      "campaigns": 675,
+      "campaigns_without_plan_spend": 0
+    },
+    {
+      "plan_days": [
+        0,
+        21
+      ],
+      "slices": 96,
+      "table": "plan-days-00-21-slices-96",
+      "header_sha256": "85bcb00a55f5ea60cf5a7cac722d5cb2cb5fda7a54b685b9f8bf12e10eb399b1",
+      "campaigns": 675,
+      "campaigns_without_plan_spend": 0
+    }
+  ],
+  "validation_scope": {
+    "min_rows": 200,
+    "days": [
+      {
+        "day": 19,
+        "campaign_days": 670,
+        "in_scope": 465,
+        "fewer_rows": 205,
+        "no_spend": 0,
+        "default_plan": 0
+      },
+      {
+        "day": 20,
+        "campaign_days": 669,
+        "in_scope": 455,
+        "fewer_rows": 214,
+        "no_spend": 0,
+        "default_plan": 0
+      },
+      {
+        "day": 21,
+        "campaign_days": 667,
+        "in_scope": 461,
+        "fewer_rows": 206,
+        "no_spend": 0,
+        "default_plan": 0
+      }
+    ]
+  },
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "torch": "2.15.0",
+    "onnx": "1.23.2",
+    "onnxscript": "0.7.2",
+    "onnxruntime": "1.31.1"
+  },
+  "commit": "f6413d4be34e364c41f4098a2c3e5072ad66755e",
+  "utc": "2026-12-05T18:14:28Z"
+}
