@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import onnx
 import onnxruntime as ort
 import pytest
 import torch
@@ -405,6 +406,43 @@ def test_the_onnx_export_matches_torch_within_1e_5(
         for e, f in zip(expected, found, strict=True):
             assert f.dtype == np.float32 and f.shape == (n,)
             assert float(np.abs(f - e.numpy()).max()) <= 1e-5
+
+
+def test_the_lr_export_keeps_float64_and_matches_torch_within_1e_5(tmp_path: Path) -> None:
+    torch.manual_seed(0)
+    lr = LR(SIZES)
+    with torch.no_grad():
+        lr.coef.normal_(0, 0.5)
+        lr.intercept.fill_(-2.0)
+    export_onnx(lr, tmp_path / "lr.onnx")
+    graph = onnx.load(str(tmp_path / "lr.onnx")).graph
+    doubles = {i.name for i in graph.initializer if i.data_type == onnx.TensorProto.DOUBLE}
+    assert len(doubles) == 2  # coefficients and intercept
+    *_, sigmoid, cast = graph.node
+    assert (sigmoid.op_type, cast.op_type) == ("Sigmoid", "Cast")
+    assert cast.attribute[0].i == onnx.TensorProto.FLOAT
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    session = ort.InferenceSession(
+        str(tmp_path / "lr.onnx"), options, providers=["CPUExecutionProvider"]
+    )
+    assert [o.name for o in session.get_outputs()] == ["p"]
+    for n in (1_000, 7, 1):
+        x = batch(n, seed=n)
+        with torch.no_grad():
+            expected = lr(x).numpy()
+        (found,) = session.run(None, {"x": x.numpy()})
+        assert found.dtype == np.float32 and found.shape == (n,)
+        assert float(np.abs(found - expected).max()) <= 1e-5
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_the_export_keeps_no_shape_entry_for_a_weight(index: int, tmp_path: Path) -> None:
+    export_onnx(models()[index].eval(), tmp_path / "model.onnx")
+    graph = onnx.load(str(tmp_path / "model.onnx")).graph
+    weights = {i.name for i in graph.initializer}
+    assert weights and graph.value_info
+    assert not weights & {v.name for v in graph.value_info}
 
 
 def test_the_onnx_bytes_depend_only_on_the_weights(tmp_path: Path) -> None:

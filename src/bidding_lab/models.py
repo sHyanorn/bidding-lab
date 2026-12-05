@@ -311,13 +311,27 @@ def clear_metadata(model: onnx.ModelProto) -> None:
             node.ClearField("metadata_props")
 
 
-def export_onnx(model: DeepFM | ESMM, path: Path) -> None:
+def drop_initializer_shapes(graph: onnx.GraphProto) -> None:
+    """Remove the `value_info` entries that name initializers. The exporter writes one per
+    weight; `quantize_dynamic` rewrites a Gemm with `transB = 1` as a MatMul by transposing its
+    weight in place without updating that entry, and the shape inference it runs next stops on
+    the stale shape. An initializer holds its own shape, so the graph computes the same."""
+    names = {i.name for i in graph.initializer}
+    kept = [v for v in graph.value_info if v.name not in names]
+    graph.ClearField("value_info")
+    graph.value_info.extend(kept)
+
+
+def export_onnx(model: DeepFM | ESMM | LR, path: Path) -> None:
     """`torch.onnx.export` with torch 2.15.0's default exporter (METHODS 11): input int64
-    `[n, fields]` with a dynamic `n`, float32 `[n]` outputs, the model in eval mode.
+    `[n, fields]` with a dynamic `n`, float32 `[n]` outputs, the model in eval mode. LR's graph
+    keeps its float64 coefficients: gathered, summed, the intercept added, a sigmoid, then a cast
+    to float32 (D035, D055).
 
     The weights stay inside the one file (by default they go to `<name>.data`, named from the
     `.onnx` file) and the metadata is cleared, so the bytes depend only on the model, not on the
-    file's name, its directory or the code's line numbers."""
+    file's name, its directory or the code's line numbers. The weights' shape entries are
+    dropped so that the registered int8 call runs (`drop_initializer_shapes`)."""
     fields = len(model.args["sizes"])
     example = torch.zeros((2, fields), dtype=torch.int64)
     torch.onnx.export(
@@ -331,4 +345,5 @@ def export_onnx(model: DeepFM | ESMM, path: Path) -> None:
     )
     exported = onnx.load(str(path))
     clear_metadata(exported)
+    drop_initializer_shapes(exported.graph)
     onnx.save(exported, str(path))

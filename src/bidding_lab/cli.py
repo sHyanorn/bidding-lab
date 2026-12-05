@@ -1,7 +1,7 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
-encoded features, the determinism run, the search, the pairs, the selection and the final
-fits."""
+encoded features, the determinism run, the search, the pairs, the selection, the final fits,
+the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime."""
 
 import argparse
 import dataclasses
@@ -14,7 +14,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor, determinism, features, selection, train
+from bidding_lab import anchor, determinism, features, selection, serving, train
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -39,6 +39,7 @@ DEFAULT_VOCABULARY = Path("records/vocabulary.json")
 # Outside the repository, beside the Parquet files (DATA.md).
 FEATURES_DIR = "features"
 MODELS_DIR = "m3"
+GRAPHS_DIR = "m4/graphs"
 THREADS = 2
 
 
@@ -115,6 +116,26 @@ def models_command(args: argparse.Namespace) -> int:
             args.repo, arrays, models, args.commit, args.model, spec, only=args.index
         )
     return selection.finals(args.repo, arrays, models, args.copy_to, args.commit, train.REGISTERED)
+
+
+def serving_command(args: argparse.Namespace) -> int:
+    """export, score and agree: versions checked before any model, graph or rows file is read
+    (PREREGISTRATION 13)."""
+    versions = check_versions()
+    if args.command == "agree":
+        models = args.models or args.data / MODELS_DIR
+        code = serving.agree(args.repo, models, args.scores, versions, args.commit)
+        print(f"S7 {'passed' if code == 0 else 'failed'}; wrote {args.repo / serving.EXPORTS}")
+        return code
+    graphs = args.graphs or args.data / GRAPHS_DIR
+    if args.command == "score":
+        scored = serving.score(args.repo, graphs, args.rows, args.scores, versions, args.graph)
+        print(f"scored {len(scored)} graphs into {args.scores}")
+        return 0
+    models = args.models or args.data / MODELS_DIR
+    serving.export(args.repo, models, graphs, versions, args.commit)
+    print(f"wrote {graphs} and {args.repo / serving.EXPORTS}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -215,6 +236,24 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049)")
     p = commands.add_parser("select", help="selection from the committed trial records")
     p.add_argument("--repo", type=Path, default=Path("."))
+    for name, text in (
+        ("export", "ONNX and int8 graphs of the frozen models (D055)"),
+        ("score", "scores of record of a rows table, one scores table per graph (D055)"),
+        ("agree", "S7: torch's stored validation predictions against the scores of record"),
+    ):
+        p = commands.add_parser(name, help=text)
+        p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+        p.add_argument("--repo", type=Path, default=Path("."))
+        if name != "agree":
+            p.add_argument("--graphs", type=Path, help=f"default: <data>/{GRAPHS_DIR}")
+        if name != "score":
+            p.add_argument("--models", type=Path, help=f"default: <data>/{MODELS_DIR}")
+            p.add_argument("--commit", required=True, help="commit of the code that runs")
+        if name == "score":
+            p.add_argument("--rows", type=Path, required=True, help="a rows table (D057)")
+            p.add_argument("--graph", nargs="+", default=(), help="only these graph files")
+        if name != "export":
+            p.add_argument("--scores", type=Path, required=True, help="directory of scores tables")
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -256,8 +295,10 @@ def main(argv: list[str] | None = None) -> int:
         features.features(args.data, args.checks, args.counts, args.out, arrays, args.commit)
         print(f"wrote {args.out} and {arrays}")
         return 0
-    if args.command in ("determinism", "search", "finals"):
+    if args.command in ("determinism", "search", "finals", "export", "agree"):
         check_commit(args.commit)
+    if args.command in ("export", "score", "agree"):
+        return serving_command(args)
     if args.command == "determinism":
         training, validation = args.rows or (determinism.TRAINING_ROWS, determinism.VALIDATION_ROWS)
         record = determinism.determinism(
