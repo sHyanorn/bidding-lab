@@ -2,7 +2,8 @@
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
 encoded features, the determinism run, the search, the pairs, the selection, the final fits,
 the pacing steps (configuration file, rows and plan tables, reference replay, pacer selection),
-the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime."""
+the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, and
+the comparisons of Go's scores and replays with Python's and the tuning records they gate."""
 
 import argparse
 import dataclasses
@@ -15,7 +16,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from bidding_lab import anchor, determinism, features, pacing, selection, serving, train
+from bidding_lab import anchor, compare, determinism, features, pacing, selection, serving, train
 from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
@@ -178,6 +179,26 @@ def serving_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def compare_command(args: argparse.Namespace) -> int:
+    """scores-check, replay-check and pacing-trials (D053 to D055): versions checked before any
+    table or record is read."""
+    versions = check_versions()
+    if args.command == "scores-check":
+        check_commit(args.commit)
+        result = compare.scores_check(args.repo, args.python, args.go, versions, args.commit)
+        print(f"Go's scores equal Python's: {result['equal']}; wrote {args.repo / serving.EXPORTS}")
+        return 0
+    if args.command == "replay-check":
+        check_commit(args.commit)
+        record = compare.replay_check(args.replays, args.out, versions, args.commit)
+        print(f"{record['identical']} of {record['compared']} runs identical; wrote {args.out}")
+        return 0 if record["all_identical"] else compare.EXIT_DIFFERS
+    check = args.check or args.repo / compare.REPLAY_CHECK
+    lines = compare.pacing_trials(args.repo, args.runs, check)
+    print(f"wrote {len(lines)} lines to {args.repo / pacing.PACING_TRIALS}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bidding-lab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -324,6 +345,19 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--graph", nargs="+", default=(), help="only these graph files")
         if name != "export":
             p.add_argument("--scores", type=Path, required=True, help="directory of scores tables")
+    p = commands.add_parser("scores-check", help="Go's scores of record against Python's (D055)")
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--python", type=Path, required=True, help="directory of Python's scores tables")
+    p.add_argument("--go", type=Path, required=True, help="directory of Go's scores tables")
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    p = commands.add_parser("replay-check", help="Go's replays against the Python reference (D053)")
+    p.add_argument("--replays", type=Path, required=True, help="directory of both replays' tables")
+    p.add_argument("--out", type=Path, default=compare.REPLAY_CHECK)
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
+    p = commands.add_parser("pacing-trials", help="the tuning records from Go's runs (D054)")
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--runs", type=Path, required=True, help="directory of the Go command's records")
+    p.add_argument("--check", type=Path, help=f"default: <repo>/{compare.REPLAY_CHECK}")
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -384,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
         return models_command(args)
     if args.command in ("pacing-config", "rows", "plan", "replay-ref", "select-pacers"):
         return pacing_command(args)
+    if args.command in ("scores-check", "replay-check", "pacing-trials"):
+        return compare_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0

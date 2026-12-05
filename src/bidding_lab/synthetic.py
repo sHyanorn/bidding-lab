@@ -1,5 +1,5 @@
-"""Synthetic files with the columns of the released file, and synthetic encoded arrays, for tests,
-CI and the determinism run. No real row is used."""
+"""Synthetic files with the columns of the released file, synthetic encoded arrays, and the
+synthetic run of M4, for tests, CI and the determinism run. No real row is used."""
 
 import gzip
 from collections.abc import Iterable, Mapping, Sequence
@@ -8,10 +8,15 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import torch
 from scipy.special import expit
 
+from bidding_lab import models, pacing, serving
+from bidding_lab.anchor import write_json
 from bidding_lab.data import COLUMNS, sha256_file
-from bidding_lab.features import FIELDS
+from bidding_lab.features import FIELDS, VALIDATION_DAYS
+from bidding_lab.selection import FINALS_SUMMARY
+from bidding_lab.versions import installed_versions
 
 Row = Mapping[str, object]
 
@@ -154,3 +159,104 @@ def encoded_features(
             "rows": training_rows,
         },
     }
+
+
+# The synthetic run of CI (D058; SPEC 5): rows of days 0 to 21, the validation rows table and the
+# plan tables of D052, four small models exported and scored as the frozen ones are.
+
+SERVING_SIZES = (5, 3, 4, 2, 6, 3, 2, 4, 3, 5, 24)
+SERVING_DAYS = 22
+SERVING_CAMPAIGNS = range(1, 12)
+# Campaign-days at the edges of METHODS 9's scope: 199 rows (out), 200 rows (in); campaign 3 has
+# no spend on day 20; campaign 10 first appears on day 19 and campaign 11 spends nothing before
+# day 19, so both take the default plan of days 0 to 18.
+FIXED_ROWS = {1: 199, 2: 200, 3: 260, 10: 300, 11: 250}
+SWAPPED = 0.01
+
+
+def serving_rows(seed: int) -> dict[str, npt.NDArray[Any]]:
+    """Rows of days 0 to 21 in file order: each campaign spends by its own hourly profile, at
+    whole minutes so that timestamps tie, with 15% of costs 0, and values conversions on its own
+    scale, so that budgets bind on some campaign-days and not on others; the rows are sorted by
+    timestamp, then 1% of neighbours swapped, so the replays' stable sort reorders rows."""
+    rng = np.random.default_rng(seed)
+    profile = {c: rng.dirichlet(np.full(24, 0.7)) for c in SERVING_CAMPAIGNS}
+    value = {c: rng.uniform(1.0, 4.0) * 10.0 for c in SERVING_CAMPAIGNS}
+    parts: list[tuple[npt.NDArray[Any], ...]] = []
+    for day in range(SERVING_DAYS):
+        for campaign in SERVING_CAMPAIGNS:
+            if campaign == 10 and day < VALIDATION_DAYS[0]:
+                continue
+            n = FIXED_ROWS.get(campaign) or int(rng.integers(220, 700))
+            hour = rng.choice(24, n, p=profile[campaign])
+            t = day * pacing.DAY + hour * 3600 + rng.integers(0, 60, n) * 60
+            cost = 0.08 * rng.exponential(1.0, n) * (rng.random(n) > 0.15)
+            if (campaign, day) == (3, 20) or (campaign == 11 and day < VALIDATION_DAYS[0]):
+                cost = np.zeros(n)
+            y = (rng.random(n) < 0.05).astype(np.int8)
+            cpo = rng.uniform(0.1, 1.0, n) * value[campaign]
+            parts.append((t, np.full(n, campaign), cost, cpo, y))
+    columns = [np.concatenate([p[k] for p in parts]) for k in range(5)]
+    order = np.argsort(columns[0], kind="stable")
+    for i in np.flatnonzero(rng.random(order.size - 1) < SWAPPED):
+        order[i], order[i + 1] = order[i + 1], order[i]
+    names = ("timestamp", "campaign", "cost", "cpo", "y")
+    return {name: column[order] for name, column in zip(names, columns, strict=True)}
+
+
+def serving_models(seed: int) -> dict[str, models.DeepFM | models.ESMM | models.LR]:
+    """Small models with weights spread so that scores vary, under the frozen models' file
+    names, which the replays require of their graphs (D072)."""
+    torch.manual_seed(seed)
+    found: dict[str, models.DeepFM | models.ESMM | models.LR] = {
+        "final-ctr-deepfm-37-seed0.pt": models.DeepFM(SERVING_SIZES, 4, [16, 8], 0.0),
+        "final-cvr-deepfm-64-seed0.pt": models.DeepFM(SERVING_SIZES, 8, [8], 0.2),
+        "final-esmm-38-seed0.pt": models.ESMM(SERVING_SIZES, 4, [16, 8], 0.0),
+        "trial-lr-1.pt": models.LR(SERVING_SIZES),
+    }
+    with torch.no_grad():
+        for model in found.values():
+            if isinstance(model, models.LR):
+                model.coef.normal_(0, 0.5)
+                model.intercept.fill_(-2.0)
+            else:
+                for p in model.parameters():
+                    p.normal_(0, 0.3)
+    return found
+
+
+def serving_run(directory: Path, seed: int = 0) -> None:
+    """Write into `directory` the inputs of the end-to-end run: the rows table `rows` of days 19
+    to 21, the four plan tables of D052, the models in `m3/` with their SHA-256 in
+    `repo/records/finals.json`, their float32 and int8 graphs in `graphs/` with
+    `repo/records/exports.json`, and Python's scores of record of every graph in
+    `scores-python/`, by the commands' own functions."""
+    rows = serving_rows(seed)
+    day = rows["timestamp"] // pacing.DAY
+    validation = day >= VALIDATION_DAYS[0]
+    rng = np.random.default_rng([seed, 1])
+    n = int(validation.sum())
+    x = np.stack([rng.integers(0, size, n) for size in SERVING_SIZES], 1)
+    names = ("timestamp", "campaign", "cost", "cpo", "y")
+    t, c, cost, cpo, y = (rows[k][validation] for k in names)
+    pacing.write_rows(directory / "rows", x, t, c, cost, cpo, y, {"synthetic_seed": seed})
+    for plan_days in pacing.PLAN_DAYS:
+        keep = (day >= plan_days[0]) & (day <= plan_days[1])
+        for slices in pacing.SLICES:
+            plan = pacing.plan_shares(
+                rows["timestamp"][keep], rows["campaign"][keep], rows["cost"][keep], slices
+            )
+            meta = {"plan_days": list(plan_days), "slices": slices}
+            pacing.write_plan(directory / pacing.plan_name(plan_days, slices), plan, meta)
+    models_dir = directory / "m3"
+    models_dir.mkdir(parents=True)
+    files = {}
+    for name, model in serving_models(seed).items():
+        models.save(model, models_dir / name)
+        files[name] = sha256_file(models_dir / name)
+    repo = directory / "repo"
+    write_json(repo / FINALS_SUMMARY, {"files": files})
+    versions = installed_versions()
+    graphs = directory / "graphs"
+    serving.export(repo, models_dir, graphs, versions, "0" * 40)
+    serving.score(repo, graphs, directory / "rows", directory / "scores-python", versions)

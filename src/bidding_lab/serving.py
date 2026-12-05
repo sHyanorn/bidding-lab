@@ -212,9 +212,11 @@ def score(
     return scored
 
 
-def read_scores(scores_dir: Path, file: str, sha256: str, outputs: list[str]) -> tables.Table:
-    """The scores table of `file`, refused unless it holds Python's scores of record of that
-    graph."""
+def read_scores(
+    scores_dir: Path, file: str, sha256: str, outputs: list[str], scorer: str = "python"
+) -> tables.Table:
+    """The scores table of `file`, refused unless it holds the scores of record of that graph
+    by `scorer`, `python` or `go`."""
     table = tables.read_table(
         scores_dir / Path(file).stem, "scores", [(o, "float32", ("n",)) for o in outputs]
     )
@@ -223,10 +225,10 @@ def read_scores(scores_dir: Path, file: str, sha256: str, outputs: list[str]) ->
         file,
         sha256,
         BATCH,
-        "python",
+        scorer,
     ):
         raise tables.TableRefused(
-            f"{scores_dir / Path(file).stem}: not the scores of record of {file}"
+            f"{scores_dir / Path(file).stem}: not the scores of record of {file} by {scorer}"
         )
     return table
 
