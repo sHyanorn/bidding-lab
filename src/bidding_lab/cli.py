@@ -1,10 +1,15 @@
-"""Commands before the registration: download, counts, PREREGISTRATION 10 values."""
+"""Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
+whole-file checks of R2."""
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
+import pyarrow as pa
+
+from bidding_lab.checks import DEV_FILE, TEST_FILE, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
 from bidding_lab.data import (
@@ -21,6 +26,8 @@ from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
 DEFAULT_CONVERSION_COUNTS = Path("records/conversion-counts.json")
+DEFAULT_CHECKS = Path("records/checks.json")
+THREADS = 2
 
 
 def checked_archive(archive: Path) -> tuple[dict[str, str], str]:
@@ -45,6 +52,24 @@ def conversions(archive: Path, out: Path) -> None:
     print(json.dumps(record, indent=2))
 
 
+def checks(data_dir: Path, counts_path: Path, out: Path, commit: str) -> int:
+    """Step R2. Exit 2 when S5c ends the study, 0 otherwise."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"commit {commit!r}: expected 40 lowercase hex digits")
+    existing = [str(p) for p in (data_dir / DEV_FILE, data_dir / TEST_FILE) if p.exists()]
+    if existing:
+        raise FileExistsError(f"{', '.join(existing)} exist; R2 writes them once")
+    versions, sha256 = checked_archive(data_dir / FILE_NAME)
+    pa.set_cpu_count(THREADS)
+    pa.set_io_thread_count(THREADS)
+    r0 = read_counts(counts_path)
+    record = run_checks(data_dir / FILE_NAME, data_dir, r0, sha256, versions, commit)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    print("\n".join(summary(record)))
+    return 2 if record["study_ends"] else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bidding-lab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -56,6 +81,11 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("conversions", help="write how lc rows map to conversion ids")
     p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
     p.add_argument("--out", type=Path, default=DEFAULT_CONVERSION_COUNTS)
+    p = commands.add_parser("checks", help="whole-file checks S5; write the two Parquet files")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--counts", type=Path, default=DEFAULT_COUNTS)
+    p.add_argument("--out", type=Path, default=DEFAULT_CHECKS)
+    p.add_argument("--commit", required=True, help="commit of the code that runs")
     p = commands.add_parser("design", help="print PREREGISTRATION 10 values and S1 to S4")
     p.add_argument("--counts", type=Path, default=DEFAULT_COUNTS)
     args = parser.parse_args(argv)
@@ -72,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "conversions":
         conversions(args.data / FILE_NAME, args.out)
         return 0
+    if args.command == "checks":
+        return checks(args.data, args.counts, args.out, args.commit)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
