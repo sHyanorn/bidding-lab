@@ -425,9 +425,74 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--runs", type=Path, required=True, help="directory of the Go command's records")
     p.add_argument("--check", type=Path, help=f"default: <repo>/{compare.REPLAY_CHECK}")
-comparisons of Go's scores and replays with Python's and the tuning records they gate, the dry
-run of the main read with the steps its pipeline starts as child processes, the rehearsal, the
-manifest of the frozen set and the main read (R6)."""
+    p = commands.add_parser(
+        "dry-run", help="every output on validation days 19 to 21; records/dry-run.json (R5)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
+    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
+    p = commands.add_parser(
+        "rehearse", help="the pipeline with the test role on synthetic rows; records/rehearsal.json"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.REHEARSAL_DIR}")
+    p.add_argument("--rows", type=int, default=synthetic.REHEARSAL_ROWS)
+    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
+    p = commands.add_parser(
+        "check-dry-run", help="the dry run's tables and totals against M4's (known answers)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--dry-run-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
+    p.add_argument("--m4-dir", type=Path, help=f"default: <data>/{pacing.M4_DIR}")
+    p = commands.add_parser("stage-ingest", help="pipeline step: rows and labels tables (D073)")
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
+    p.add_argument("--dev", type=Path, required=True, help="the file of days 0 to 21")
+    p.add_argument("--source", type=Path, required=True, help="the file of the role's rows")
+    p.add_argument("--source-sha256", required=True)
+    p.add_argument("--vocabularies", type=Path, required=True)
+    p.add_argument("--counts", type=Path, required=True, help="count record of the test role")
+    p.add_argument("--out-dir", type=Path, required=True)
+    p = commands.add_parser("stage-compare", help="pipeline step: Go's scores against Python's")
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--rows", type=Path, required=True)
+    p.add_argument("--python", type=Path, required=True)
+    p.add_argument("--go", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--graph", nargs="+", required=True)
+    p = commands.add_parser("stage-stats", help="pipeline step: one family's statistics (D075)")
+    p.add_argument("stage", choices=pipeline.STATISTICS)
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
+    p.add_argument("--out-dir", type=Path, required=True)
+    p.add_argument("--replicates", type=int, required=True)
+    for kind in (pipeline.PYTHON, pipeline.GO, pipeline.INT8):
+        p.add_argument(f"--{kind}-not-computed", nargs="+", default=[], choices=pipeline.KINDS)
+    p = commands.add_parser("manifest", help="the manifest of the frozen set and its copy (D079)")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049, D079)")
+    p = commands.add_parser(
+        "read-main", help="the main read R6: checks, the entry committed, then the test file"
+    )
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--replay", type=Path, required=True, help="the Go command built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument(
+        "--interrupted",
+        dest="rerun",
+        action="store_const",
+        const=INTERRUPTED,
+        help="rerun of a read that did not finish",
+    )
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
