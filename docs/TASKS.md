@@ -3,7 +3,7 @@
 Check off each item when it is done. All tests pass at the end of every milestone. Steps that read data follow PREREGISTRATION 4 (steps R0 to R6).
 
 ## M0 Set-up
-- [ ] SPEC, METHODS, PREREGISTRATION (with blanks), DATA, DECISIONS D001 to D022, TASKS
+- [x] SPEC, METHODS, PREREGISTRATION (with blanks), DATA, DECISIONS D001 to D022, TASKS
 - [x] pyproject.toml and uv.lock (D001); ruff, mypy, pytest; CI on synthetic data
 - [x] `scripts/data.sha256`; the download command; the counts command, which reads the six columns of DATA.md and writes the five per-day counts and nothing else
 
@@ -15,19 +15,19 @@ Check off each item when it is done. All tests pass at the end of every mileston
 - [x] Whole-file checks S5; days 0 to 21 and test days 22 to 28 written to two Parquet files outside the repository (R2)
 
 ## M2 Anchor
-- [ ] Labels `lc` and `attribution`; λ fit with the notebook's objective and gradient function, and with the exact derivative; bid factor; normalised and raw attribution weights; known-answer tests
-- [ ] Empirical and expected utility; the closed form against numerical integration of Eq. 9
-- [ ] Hashing as the notebook's FeatureHasher; LCB and AB on the rolling windows; mean calibration; run end to end on days 0 to 21 only (R3)
-- [ ] Peak memory of one `2^18` fit measured; the `2^24` run under its 6 GiB limit
-- [ ] Read entry committed; anchor read (R4); label, tolerances and figures of PREREGISTRATION 7 committed
+- [x] Labels `lc` and `attribution`; λ fit with the notebook's objective and gradient function, and with the exact derivative; bid factor; normalised and raw attribution weights; known-answer tests
+- [x] Empirical and expected utility; the closed form against numerical integration of Eq. 9
+- [x] Hashing as the notebook's FeatureHasher; LCB and AB on the rolling windows; mean calibration; run end to end on days 0 to 21 only (R3)
+- [x] Peak memory of one `2^18` fit measured; the `2^24` run under its 6 GiB limit
+- [x] Read entry committed; anchor read (R4); label, tolerances and figures of PREREGISTRATION 7 committed
 
 ## M3 Models (after the anchor's label)
-- [ ] Determinism test on synthetic data: two fits at 4 threads identical; 2 and 4 threads compared and recorded
-- [ ] Vocabularies and encoded arrays from training days
-- [ ] LR; CTR-DeepFM and CVR-DeepFM; ESMM with the loss of Eq. 3; tests on synthetic data
-- [ ] AUC, log loss, mean ratio, calibration error; the campaign bootstrap; Holm; MDD; the 3% band; seed rule
-- [ ] Trial records in `records/trials.jsonl`; the search on training and validation days
-- [ ] Selection from the records; final fits with seeds 0 to 4
+- [x] Determinism test on synthetic data: two fits at 4 threads identical; 2 and 4 threads compared and recorded
+- [x] Vocabularies and encoded arrays from training days
+- [x] LR; CTR-DeepFM and CVR-DeepFM; ESMM with the loss of Eq. 3; tests on synthetic data
+- [x] AUC, log loss, mean ratio, calibration error; the campaign bootstrap; Holm; MDD; the 3% band; seed rule
+- [x] Trial records in `records/trials.jsonl`; the search on training and validation days
+- [x] Selection from the records; final fits with seeds 0 to 4
 
 ## M4 Pacing and serving
 - [ ] Plan shares; budgets; Python reference replay with `none`, `pid` and `dual`; known-answer tests
