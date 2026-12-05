@@ -2,8 +2,10 @@
 D079, D090).
 
 `manifest` lists every frozen file with its size and SHA-256, the values, indices and commits
-of the frozen set, and copies the files outside WSL. The Parquet files' sizes and SHA-256 come
-from `records/checks.json`: this module never opens them.
+of the frozen set, and copies the files outside WSL. The main read (`reads.main_read`) checks
+the committed manifest against the records and the files with `check_manifest` before its
+entry. The Parquet files' sizes and SHA-256 come from `records/checks.json`: this module never
+opens them.
 """
 
 import json
@@ -27,6 +29,7 @@ CHECKS = Path("records/checks.json")
 EXPORTS = Path("records/exports.json")
 VOCABULARY = Path("records/vocabulary.json")
 ANCHOR_RESULTS = Path("results/anchor.json")
+AMENDMENTS = Path("docs/AMENDMENTS.md")
 FORMAT = "bidding-lab manifest 1"
 # Where the frozen files live in the data directory (DATA.md).
 MODELS_DIR = "m3"
@@ -38,10 +41,12 @@ KINDS = {"model": 16, "graph": 16, "graph-int8": 16, "vocabulary": 11, "plan": 4
 REHEARSAL_LIMIT = 5 * (1 << 30) // 2
 # A change under these directories leaves the code that ran the same (D079, D080).
 NOT_CODE = ("records", "results", "docs")
+# A line of docs/AMENDMENTS.md with these words names the files of a split of D074's work.
+SPLIT = "split of D074"
 
 
 class ManifestRefused(RuntimeError):
-    """A condition of D079 failed; no manifest was written."""
+    """A condition of D079 or D080 failed; no manifest was written, no read entry made."""
 
 
 def git(repo: Path, *args: str) -> str:
@@ -281,3 +286,47 @@ def write_manifest(repo: Path, data_dir: Path, copy_to: Path) -> dict[str, Any]:
     }
     write_json(repo / MANIFEST, record)
     return record
+
+
+def split_files(repo: Path) -> set[str]:
+    """Paths named on lines of docs/AMENDMENTS.md that record a split of D074's work."""
+    path = repo / AMENDMENTS
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return {word.strip("`.,;:()") for line in lines if SPLIT in line for word in line.split()}
+
+
+def check_manifest(repo: Path, data_dir: Path) -> str:
+    """The main read's checks of the manifest (D080, D091), before its entry: committed once and
+    unchanged since; the frozen set the records give now equal to the manifest's; every listed
+    file but the Parquet files (the read checks those against `records/checks.json`) with its
+    size and SHA-256; and no code changed since the manifest's commit and the commit that added
+    it, apart from files a split of D074 names. Returns the manifest's SHA-256."""
+    committed(repo, MANIFEST)
+    commits = git(repo, "log", "--format=%H", "--", str(MANIFEST)).split()
+    if len(commits) != 1:
+        raise ManifestRefused(f"{MANIFEST} changed after the commit that added it: {commits}")
+    manifest = load(repo, MANIFEST)
+    if manifest.get("format") != FORMAT:
+        raise ManifestRefused(f"{MANIFEST}: format {manifest.get('format')!r}")
+    expected = frozen_files(repo)
+    listed = [{k: f[k] for k in ("path", "sha256", "kind")} for f in manifest["files"]]
+    if listed != [{k: f[k] for k in ("path", "sha256", "kind")} for f in expected] or any(
+        "bytes" in e and e["bytes"] != f["bytes"]
+        for e, f in zip(expected, manifest["files"], strict=True)
+    ):
+        raise ManifestRefused(f"{MANIFEST}: its files differ from those the records list")
+    now = {
+        **frozen_values(repo),
+        "dry_run_sha256": sha256_file(repo / DRY_RUN),
+        "rehearsal_sha256": sha256_file(repo / REHEARSAL),
+    }
+    differ = sorted(k for k, v in now.items() if manifest.get(k) != v)
+    if differ:
+        raise ManifestRefused(f"{MANIFEST}: {differ} differ from the records")
+    for entry in manifest["files"]:
+        if entry["kind"] != "parquet":
+            checked(data_dir, entry)
+    excused = split_files(repo)
+    code_unchanged(repo, commits[0], str(MANIFEST), excused)
+    code_unchanged(repo, manifest["commit"], str(MANIFEST), excused)
+    return sha256_file(repo / MANIFEST)

@@ -3,8 +3,8 @@ whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), 
 encoded features, the determinism run, the search, the pairs, the selection, the final fits,
 the pacing steps (configuration file, rows and plan tables, reference replay, pacer selection),
 the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, the
-comparisons of Go's scores and replays with Python's and the tuning records they gate, and the
-manifest of the frozen set."""
+comparisons of Go's scores and replays with Python's and the tuning records they gate, the
+manifest of the frozen set and the main read (R6)."""
 
 import argparse
 import dataclasses
@@ -32,7 +32,7 @@ from bidding_lab.data import (
 )
 from bidding_lab.design import report
 from bidding_lab.manifest import FEATURES_DIR, GRAPHS_DIR, MANIFEST, MODELS_DIR, write_manifest
-from bidding_lab.reads import INTERRUPTED, OVER_LIMIT, RESULTS, anchor_read
+from bidding_lab.reads import INTERRUPTED, MAIN_RESULTS, OVER_LIMIT, RESULTS, anchor_read, main_read
 from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
@@ -360,6 +360,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049, D079)")
+    p = commands.add_parser(
+        "read-main", help="the main read R6: checks, the entry committed, then the test file"
+    )
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--replay", type=Path, required=True, help="the Go command built at HEAD")
+    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
+    p.add_argument(
+        "--interrupted",
+        dest="rerun",
+        action="store_const",
+        const=INTERRUPTED,
+        help="rerun of a read that did not finish",
+    )
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -429,6 +443,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{record['copied_and_checked']} copied and checked"
         )
         return 0
+    if args.command == "read-main":
+        code = main_read(args.repo, args.data, args.replay, args.library, args.rerun)
+        print(
+            f"exit {code}; {args.repo / MAIN_RESULTS} is written when the pipeline reaches its end"
+        )
+        return code
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
