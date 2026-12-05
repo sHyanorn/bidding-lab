@@ -1283,23 +1283,42 @@ def test_replays_that_disagree_on_scope_budget_binding_or_totals_are_refused() -
 
 
 def test_a_saturated_score_records_an_infinite_log_loss_and_the_rest() -> None:
-    """D032: a score of 0 with label 1, or 1 with label 0, gives an infinite log loss; it is
-    recorded as such and every other statistic is computed (D084)."""
+    """D032: a score of 0 with label 1 gives an infinite log loss on every replicate that draws
+    its row; the level, the contrasts and the int8 change are recorded as D084 says and every
+    other statistic is computed. Known answer: the interval at D040's positions with an infinite
+    end, the p-value of METHODS 12, from the replicate values by hand."""
     scores = copy.deepcopy(SCORES)
     one, zero = int(np.flatnonzero(ROWS.y == 1)[0]), int(np.flatnonzero(ROWS.y == 0)[0])
     scores[GRAPHS.file("lr", None)]["p"][one] = np.float32(0.0)
     scores[GRAPHS.file("lr", None, int8=True)]["p"][zero] = np.float32(1.0)
     parts = run_stages(ROWS, scores, REPLAYS)
     h1, int8 = parts["stats-h1"]["h1"], parts["stats-h1"]["int8"]
-    assert h1["models"]["lr"]["log_loss"] == {"value": "infinity", "interval_95": "not finite"}
-    assert isinstance(h1["models"]["esmm"]["log_loss"]["interval_95"], list)
+    lr_p = scores[GRAPHS.file("lr", None)]["p"]
+    weights = [reference_draw(q) for q in range(REPLICATES)]
+    with np.errstate(divide="ignore"):
+        lr = np.array([stats.log_loss(ROWS.y, lr_p, w) for w in weights])
+        esmm = np.array([stats.log_loss(ROWS.y, raw("esmm", 0), w) for w in weights])
+    assert 0 < np.isinf(lr).sum() < REPLICATES - 2  # some replicates draw the row, some do not
+
+    def ends(values: FloatArray) -> list[Any]:
+        v = np.sort(values)
+        found = [v[int(0.025 * REPLICATES)], v[int(0.975 * REPLICATES)]]
+        return [hy.recorded(float(x)) for x in found]
+
+    level = h1["models"]["lr"]["log_loss"]
+    assert level == {"value": "infinity", "interval_95": ends(lr)}
+    assert level["interval_95"][1] == "infinity" and isinstance(level["interval_95"][0], float)
     assert isinstance(h1["models"]["lr"]["auc"]["interval_95"], list)
     by_name = {c["name"]: c for c in h1["log_loss_contrasts"]}
-    for name in ("ESMM - LR", "PROD - LR"):
-        assert by_name[name]["value"] == "-infinity"
-        assert [by_name[name][k] for k in ("interval_95", "p", "mdd")] == ["not finite"] * 3
-    assert isinstance(by_name["ESMM - PROD"]["interval_95"], list)
-    assert int8["lr"]["log_loss"]["value"] == "undefined"  # infinite minus infinite
+    contrast = by_name["ESMM - LR"]
+    d = esmm - lr
+    expected_p = min(1.0, 2 * min(int((d <= 0).sum()), int((d >= 0).sum())) / d.size)
+    assert contrast["value"] == "-infinity" and contrast["interval_95"] == ends(d)
+    assert contrast["interval_95"][0] == "-infinity"
+    assert contrast["p"] == expected_p and contrast["mdd"] == "not finite"
+    assert isinstance(by_name["ESMM - PROD"]["mdd"], float)
+    change = int8["lr"]["log_loss"]
+    assert change["value"] == "undefined" and change["mdd"] == "not finite"  # infinity - infinity
     assert isinstance(int8["lr"]["auc"]["interval_95"], list)
     for dry_run in (True, False):
         record = assembled(parts, dry_run)

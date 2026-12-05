@@ -364,12 +364,20 @@ def all_finite(value: float, replicates: FloatArray) -> bool:
     return math.isfinite(value) and bool(np.isfinite(replicates).all())
 
 
+def loss_interval(replicates: FloatArray) -> list[float | str] | str:
+    """D040's positions over replicate values that may be infinite, an infinite end written as a
+    word; "not finite" when a value is undefined (D084)."""
+    if np.isnan(replicates).any():
+        return NOT_FINITE
+    return [recorded(x) for x in stats.percentile_interval(replicates, infinite=True)]
+
+
 def loss_level(values: Values) -> dict[str, Any]:
     """A log loss level: `level`, or with a non-finite point value or replicate, the point value
-    as recorded and no interval (D084)."""
+    as recorded and the interval of `loss_interval` (D084)."""
     if all_finite(*values):
         return level(values)
-    return {"value": recorded(values[0]), "interval_95": NOT_FINITE}
+    return {"value": recorded(values[0]), "interval_95": loss_interval(values[1])}
 
 
 def loss_reported(
@@ -378,19 +386,21 @@ def loss_reported(
     seeds: Sequence[Sequence[float] | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Log loss contrasts: `reported`, or with a non-finite point value or replicate, the point
-    value as recorded and "not finite" for the interval, p-value and MDD, which have no value
-    there (D084). Seed values are recorded the same way."""
+    value as recorded, the interval of `loss_interval`, the p-value of METHODS 12 ("not finite"
+    when a replicate value is undefined) and the MDD "not finite" (D084). Seed values are recorded
+    the same way."""
     out = []
     for j, (spec, c) in enumerate(zip(specs, contrasts, strict=True)):
         s = None if seeds is None else seeds[j]
         if c is None or all_finite(c.value, c.replicates):
             (record,) = reported([spec], [c], None if seeds is None else [s])
         else:
+            defined = not np.isnan(c.replicates).any()
             record = spec.identity() | {
                 "value": recorded(c.value),
                 "relative": False,
-                "interval_95": NOT_FINITE,
-                "p": NOT_FINITE,
+                "interval_95": loss_interval(c.replicates),
+                "p": stats.p_value(c.replicates, infinite=True) if defined else NOT_FINITE,
                 "mdd": NOT_FINITE,
                 "seed_rule": None,
                 "label": None,

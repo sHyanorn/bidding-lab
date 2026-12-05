@@ -53,8 +53,9 @@ def _weights(weights: FloatArray | None, n: int) -> FloatArray:
     return weights
 
 
-def _finite(values: FloatArray) -> FloatArray:
-    bad = int(np.count_nonzero(~np.isfinite(values)))
+def _finite(values: FloatArray, infinite: bool = False) -> FloatArray:
+    """The values, refused when one is NaN, or infinite unless `infinite` (a log loss, D084)."""
+    bad = int(np.count_nonzero(np.isnan(values) if infinite else ~np.isfinite(values)))
     if bad:
         raise ValueError(f"{bad} of {values.size} replicate values are not finite")
     return values
@@ -225,19 +226,21 @@ def utility_contrast(
     return Contrast(first / second - 1, relative, True, not_positive)
 
 
-def percentile_interval(values: FloatArray, alpha: float = ALPHA) -> tuple[float, float]:
+def percentile_interval(
+    values: FloatArray, alpha: float = ALPHA, infinite: bool = False
+) -> tuple[float, float]:
     """D028's index rule (D040): of B sorted values, those at positions `int(alpha / 2 B)` and
     `int((1 - alpha / 2) B)` counted from 0; 50 and 1950 for the 95% interval at B = 2,000, 100
     and 1900 for the 90% interval."""
-    s = np.sort(_finite(values))
+    s = np.sort(_finite(values, infinite))
     b = s.size
     return float(s[int((alpha / 2.0) * b)]), float(s[int((1 - alpha / 2.0) * b)])
 
 
-def p_value(values: FloatArray) -> float:
+def p_value(values: FloatArray, infinite: bool = False) -> float:
     """Two-sided: twice the smaller of the shares of replicate values at or below 0 and at or above
     0, capped at 1 (METHODS 12)."""
-    d = _finite(values)
+    d = _finite(values, infinite)
     smaller = min(int(np.count_nonzero(d <= 0)), int(np.count_nonzero(d >= 0)))
     return min(1.0, 2 * smaller / d.size)
 
