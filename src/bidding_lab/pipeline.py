@@ -32,6 +32,18 @@ COMPLETE = "complete"
 OVER_LIMIT = "over memory limit"
 FAILED = "failed"
 STAGES_FILE = "stages.jsonl"
+# The stages of D074, in the order they run.
+STAGES = (
+    "ingest",
+    "score-python",
+    "score-go",
+    "compare-scores",
+    "replay",
+    "stats-h1",
+    "stats-h2",
+    "stats-h3",
+    "stats-pacing",
+)
 # Every child runs on one thread (D074): ONNX Runtime's session options fix its own.
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "GOMAXPROCS")
 
@@ -200,15 +212,17 @@ def read_stage_lines(out_dir: Path) -> list[dict[str, Any]]:
 
 @dataclass(frozen=True)
 class Role:
-    """The days a role reads and the plan days its replays use (METHODS 10)."""
+    """The days a role reads, the plan days its replays use (METHODS 10) and the days the `U_A`
+    normaliser sums over (D025, D073)."""
 
     name: str
     days: tuple[int, int]
     plan_days: tuple[int, int]
+    normaliser_days: tuple[int, int]
 
 
-VALIDATION = Role("validation", (19, 21), (0, 18))
-TEST = Role("test", (22, 28), (0, 21))
+VALIDATION = Role("validation", (19, 21), (0, 18), (0, 21))
+TEST = Role("test", (22, 28), (0, 21), (0, 28))
 REPLICATES = 2_000
 
 
