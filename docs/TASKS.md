@@ -12,7 +12,7 @@ Check off each item when it is done. All tests pass at the end of every mileston
 - [x] Per-day counts into `records/counts.json`; the blanks of PREREGISTRATION 10 filled by a command; S1 to S4 applied
 - [x] Conversion id counts into `records/conversion-counts.json` (PREREGISTRATION 3)
 - [x] PREREGISTRATION.md and METHODS.md committed (R1)
-- [ ] Whole-file checks S5; days 0 to 21 and test days 22 to 28 written to two Parquet files outside the repository (R2)
+- [x] Whole-file checks S5; days 0 to 21 and test days 22 to 28 written to two Parquet files outside the repository (R2)
 
 ## M2 Anchor
 - [ ] Labels `lc` and `attribution`; λ fit with the notebook's objective and gradient function, and with the exact derivative; bid factor; normalised and raw attribution weights; known-answer tests
