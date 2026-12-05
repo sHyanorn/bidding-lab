@@ -2,8 +2,9 @@
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
 encoded features, the determinism run, the search, the pairs, the selection, the final fits,
 the pacing steps (configuration file, rows and plan tables, reference replay, pacer selection),
-the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, and
-the comparisons of Go's scores and replays with Python's and the tuning records they gate."""
+the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, the
+comparisons of Go's scores and replays with Python's and the tuning records they gate, and the
+manifest of the frozen set."""
 
 import argparse
 import dataclasses
@@ -30,6 +31,7 @@ from bidding_lab.data import (
     sha256_file,
 )
 from bidding_lab.design import report
+from bidding_lab.manifest import FEATURES_DIR, GRAPHS_DIR, MANIFEST, MODELS_DIR, write_manifest
 from bidding_lab.reads import INTERRUPTED, OVER_LIMIT, RESULTS, anchor_read
 from bidding_lab.versions import check_versions
 
@@ -38,10 +40,6 @@ DEFAULT_CONVERSION_COUNTS = Path("records/conversion-counts.json")
 DEFAULT_CHECKS = Path("records/checks.json")
 DEFAULT_ANCHOR_DEV = Path("records/anchor-dev.json")
 DEFAULT_VOCABULARY = Path("records/vocabulary.json")
-# Outside the repository, beside the Parquet files (DATA.md).
-FEATURES_DIR = "features"
-MODELS_DIR = "m3"
-GRAPHS_DIR = "m4/graphs"
 THREADS = 2
 
 
@@ -358,6 +356,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--runs", type=Path, required=True, help="directory of the Go command's records")
     p.add_argument("--check", type=Path, help=f"default: <repo>/{compare.REPLAY_CHECK}")
+    p = commands.add_parser("manifest", help="the manifest of the frozen set and its copy (D079)")
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049, D079)")
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -420,6 +422,13 @@ def main(argv: list[str] | None = None) -> int:
         return pacing_command(args)
     if args.command in ("scores-check", "replay-check", "pacing-trials"):
         return compare_command(args)
+    if args.command == "manifest":
+        record = write_manifest(args.repo, args.data, args.copy_to)
+        print(
+            f"wrote {args.repo / MANIFEST}: {len(record['files'])} files, "
+            f"{record['copied_and_checked']} copied and checked"
+        )
+        return 0
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
