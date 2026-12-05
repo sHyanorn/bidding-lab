@@ -58,4 +58,5 @@ Outside the repository, in a data directory given by `--data` (default `~/data/c
 
 - the archive;
 - `days-00-21.parquet` and `test/test-days-22-28.parquet`, written by the whole-file checks (R2) after the registration: the 21 used columns of days 0 to 21 and of the test days 22 to 28, in file order. The test file sits in a directory of its own, so no listing of the data directory finds it; only the checks, the anchor read and the main read open the test file (PREREGISTRATION 4). `uid` is not copied, rows removed by S5a are not written, and days 29 and later are not copied. Their rows, sizes and SHA-256 are in `records/checks.json`;
-- encoded feature arrays and model files; the manifest of the frozen set lists the SHA-256 of those the main read uses (PREREGISTRATION 6).
+- encoded feature arrays and model files; the manifest of the frozen set lists the SHA-256 of those the main read uses (PREREGISTRATION 6);
+- under `m4/`, the ONNX and int8 graphs and the rows, plan, scores and replay tables of D057.

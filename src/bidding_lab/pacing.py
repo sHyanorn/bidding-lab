@@ -10,6 +10,7 @@ speed: the Go command `replay` must give the same bits (D053).
 import hashlib
 import json
 import math
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +24,7 @@ from bidding_lab.anchor import Days, checked_file, utc_now, write_json
 from bidding_lab.checks import DEV_FILE, CountsMismatch
 from bidding_lab.counts import SECONDS_PER_DAY, last_click
 from bidding_lab.data import sha256_file
+from bidding_lab.design import TEST_DAYS
 from bidding_lab.features import FIELDS, VALIDATION_DAYS
 from bidding_lab.selection import PROD, SelectionRefused, check_committed
 from bidding_lab.utility import row_order_sum
@@ -33,6 +35,11 @@ MIN_ROWS = 200  # METHODS 9
 R_VALUES = (0.25, 0.5)  # METHODS 9
 SLICES = (24, 96)  # METHODS 10: hours, and 15 minutes in the secondary run
 PLAN_DAYS = ((0, 18), (0, 21))  # METHODS 10: validation replays, test replays
+# The days a plan serves: rows of days 19 to 21 replay on plan days 0 to 18, of 22 to 28 on 0 to 21.
+REPLAYED_DAYS = {
+    PLAN_DAYS[0]: range(VALIDATION_DAYS[0], VALIDATION_DAYS[1] + 1),
+    PLAN_DAYS[1]: TEST_DAYS,
+}
 EXHAUSTION = 0.99  # METHODS 9: tau at the win after which spend first reaches 0.99 B
 # METHODS 10: the 24 configurations of each pacer, `pid` in Cartesian order, the last fastest.
 K_P = (0.5, 1.0, 2.0, 4.0)
@@ -571,29 +578,65 @@ def pacer_of(config: dict[str, Any], name: str, index: int) -> Pacer:
     return Pacer(DUAL, index, epsilon=entry["epsilon"])
 
 
-def score_table(directory: Path, n: int) -> tables.Table:
-    """A scores table of `n` rows, every output float32 `[n]` (D057)."""
+def graph_patterns(model: str, seed: int | None) -> list[str]:
+    """The float32 graphs a model bids with, as patterns of their file names (D051, D055): LR's
+    selected trial; ESMM's fit of `seed`; PROD's CTR-DeepFM, then CVR-DeepFM, fits of `seed`."""
+    if model == train.LR:
+        return [r"trial-lr-\d+\.onnx"]
+    kinds = (train.CTR, train.CVR) if model == PROD else (train.ESMM,)
+    return [rf"final-{kind}-\d+-seed{seed}\.onnx" for kind in kinds]
+
+
+def score_table(directory: Path, rows: tables.Table, graph: str) -> tables.Table:
+    """A scores table of the rows table `rows` and of a graph whose file name matches `graph`,
+    every output float32 `[n]` (D057)."""
     header, _ = tables.read_header(directory)
     schema = [(c["name"], "float32", ("n",)) for c in header["columns"]]
     table = tables.read_table(directory, "scores", schema)
-    rows = table.columns[schema[0][0]].shape[0]
-    if rows != n:
-        raise tables.TableRefused(f"{directory}: {rows} rows; the rows table has {n}")
+    if table.meta.get("rows") != rows.sha256:
+        raise tables.TableRefused(
+            f"{directory}: scored from rows table {table.meta.get('rows')}; expected {rows.sha256}"
+        )
+    if not re.fullmatch(graph, str(table.meta.get("graph"))):
+        raise tables.TableRefused(
+            f"{directory}: scores of graph {table.meta.get('graph')!r}; expected {graph}"
+        )
+    n, found = rows.columns["timestamp"].shape[0], table.columns[schema[0][0]].shape[0]
+    if found != n:
+        raise tables.TableRefused(f"{directory}: {found} rows; the rows table has {n}")
     return table
 
 
-def model_scores(model: str, directories: Sequence[Path], n: int) -> tuple[list[float], list[str]]:
+def model_scores(
+    model: str, seed: int | None, directories: Sequence[Path], rows: tables.Table
+) -> tuple[list[float], list[str]]:
     """The float32 score each row bids with, as float64 (D051): LR's `p`, ESMM's `pctcvr`, or
-    PROD's float32 product of CTR-DeepFM's and CVR-DeepFM's `p`, taken after scoring."""
-    expected = 2 if model == PROD else 1
-    if len(directories) != expected:
-        raise ValueError(f"{model} needs {expected} score tables; got {len(directories)}")
-    found = [score_table(d, n) for d in directories]
+    PROD's float32 product of CTR-DeepFM's and CVR-DeepFM's `p`, taken after scoring. Each table
+    must be scored from `rows` with the model's graph of `seed`."""
+    patterns = graph_patterns(model, seed)
+    if len(directories) != len(patterns):
+        raise ValueError(f"{model} needs {len(patterns)} score tables; got {len(directories)}")
+    found = [score_table(d, rows, g) for d, g in zip(directories, patterns, strict=True)]
     outputs = [t.columns[BID_OUTPUT[model]] for t in found]
     p: Float32Array = outputs[0]
     if model == PROD:
         p = np.multiply(outputs[0], outputs[1], dtype=np.float32)
     return p.astype(np.float64).tolist(), [t.sha256 for t in found]
+
+
+def check_plan_days(rows: tables.Table, plan: tables.Table) -> None:
+    """METHODS 10: rows of validation days replay on the plan of days 0 to 18, rows of test days
+    on the plan of days 0 to 21; the plan's meta names its days and its slices."""
+    days = rows.meta.get("days") or [-1]
+    expected = [list(p) for p, served in REPLAYED_DAYS.items() if set(days) <= set(served)]
+    found = [plan.meta.get("plan_days"), plan.meta.get("slices")]
+    width = plan.columns["w"].shape[1]
+    if not expected or found != [expected[0], width]:
+        raise tables.TableRefused(
+            f"rows of days {rows.meta.get('days')} with a plan of days {found[0]} and "
+            f"{found[1]} slices in its meta, {width} in its columns; expected plan days "
+            f"{expected[0] if expected else 'none'}"
+        )
 
 
 def replay_name(model: str, seed: int | None, run: Run) -> str:
@@ -624,8 +667,9 @@ def replay_reference(
     config, config_sha256 = load_config(config_path)
     rows_table = tables.read_table(rows_dir, "rows", tables.ROWS)
     rows = rows_from(rows_table)
-    scores, scores_sha256 = model_scores(model, score_dirs, len(rows.timestamp))
+    scores, scores_sha256 = model_scores(model, seed, score_dirs, rows_table)
     plan_table = tables.read_table(plan_dir, "plan", PLAN_SCHEMA)
+    check_plan_days(rows_table, plan_table)
     plan = plan_from(plan_table)
     slices = len(plan.default_w)
     metas = []
@@ -864,11 +908,16 @@ def expected_trials() -> list[tuple[str, float, str, int]]:
     return [(m, r, p, i) for m in MODELS for r in R_VALUES for p, i in configurations]
 
 
-def checked_trials(repo: Path, config_sha256: str) -> dict[tuple[str, float, str, int], float]:
+def checked_trials(
+    repo: Path, config_sha256: str
+) -> tuple[dict[tuple[str, float, str, int], float], dict[str, Any]]:
     """Total utility of each tuning line, after the file holds exactly D054's lines at seed 0
-    (LR without a seed), 24 slices and this configuration file."""
+    (LR without a seed), 24 slices and this configuration file, every line on one rows table and
+    one plan table, and each model's lines on one list of score tables; and those inputs."""
     lines = train.read_lines(repo / PACING_TRIALS)
     found: dict[tuple[str, float, str, int], float] = {}
+    tables_used: dict[str, set[str]] = {"rows_sha256": set(), "plan_sha256": set()}
+    scores: dict[str, set[tuple[str, ...]]] = {}
     for line in lines:
         missing = [k for k in TRIAL_KEYS if k not in line]
         if missing:
@@ -882,11 +931,20 @@ def checked_trials(repo: Path, config_sha256: str) -> dict[tuple[str, float, str
         if line["config_sha256"] != config_sha256:
             raise SelectionRefused(f"{PACING_TRIALS}: {key} used another configuration file")
         found[key] = float(line["utility"])
+        for k, used in tables_used.items():
+            used.add(line[k])
+        scores.setdefault(line["model"], set()).add(tuple(line["scores_sha256"]))
     expected = set(expected_trials())
     if set(found) != expected:
         absent, extra = expected - set(found), set(found) - expected
         raise SelectionRefused(f"{PACING_TRIALS}: missing {absent}; not expected {extra}")
-    return found
+    mixed = [k for k, v in tables_used.items() if len(v) != 1]
+    mixed += [f"scores_sha256 of {m}" for m, v in scores.items() if len(v) != 1]
+    if mixed:
+        raise SelectionRefused(f"{PACING_TRIALS}: the lines differ in {mixed}")
+    inputs: dict[str, Any] = {k: next(iter(v)) for k, v in tables_used.items()}
+    inputs["scores_sha256"] = {m: list(next(iter(scores[m]))) for m in MODELS}
+    return found, inputs
 
 
 def select_pacers(repo: Path) -> dict[str, Any]:
@@ -895,7 +953,7 @@ def select_pacers(repo: Path) -> dict[str, Any]:
     file; writes `records/pacing.json`."""
     records_commit = check_committed(repo, [PACING_TRIALS, CONFIG])
     config, config_sha256 = load_config(repo / CONFIG)
-    utility = checked_trials(repo, config_sha256)
+    utility, inputs = checked_trials(repo, config_sha256)
     selected: dict[str, Any] = {}
     for model in MODELS:
         selected[model] = {}
@@ -912,6 +970,7 @@ def select_pacers(repo: Path) -> dict[str, Any]:
         "records_commit": records_commit,
         "trials_sha256": sha256_file(repo / PACING_TRIALS),
         "config_sha256": config_sha256,
+        **inputs,
         "selected": selected,
         "utc": utc_now(),
     }

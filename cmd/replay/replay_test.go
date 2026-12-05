@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -208,34 +209,77 @@ for j, name in enumerate(["p", "q"]):
 	if _, err := binary.Decode(read("x.bin"), binary.LittleEndian, x); err != nil {
 		t.Fatal(err)
 	}
-	graph := filepath.Join(dir, "graph.onnx")
-	names, err := graphOutputs(graph)
-	if err != nil || !slices.Equal(names, []string{"p", "q"}) {
-		t.Fatalf("outputs %v (%v)", names, err)
+	zeros, floats, small := make([]int64, n), make([]float64, n), make([]int8, n)
+	if _, err := pacing.WriteTable(filepath.Join(dir, "rows"), "rows", []pacing.OutColumn{
+		{Name: "x", Shape: []int64{n, pacing.Fields}, Data: x},
+		{Name: "timestamp", Shape: []int64{n}, Data: zeros},
+		{Name: "campaign", Shape: []int64{n}, Data: zeros},
+		{Name: "cost", Shape: []int64{n}, Data: floats},
+		{Name: "cpo", Shape: []int64{n}, Data: floats},
+		{Name: "y", Shape: []int64{n}, Data: small},
+	}, map[string]any{"days": []int{0}}); err != nil {
+		t.Fatal(err)
 	}
-	outputs, err := score(graph, names, x)
+	graph := filepath.Join(dir, "graph.onnx")
+	graphSHA := sha256Hex(read("graph.onnx"))
+	exports := func(name, sha string) string {
+		path := filepath.Join(t.TempDir(), "exports.json")
+		record := map[string]any{"graphs": []any{map[string]any{"outputs": []string{"p", "q"},
+			"float32": map[string]any{"file": name, "sha256": sha}, "int8": map[string]any{"error": "none"}}}}
+		raw, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	args := func(exports, out string) []string {
+		return []string{"--library", library(t), "--exports", exports, "--rows", filepath.Join(dir, "rows"),
+			"--graph", graph, "--out", filepath.Join(dir, out)}
+	}
+	for name, a := range map[string][]string{
+		"another SHA-256":       args(exports("graph.onnx", strings.Repeat("0", 64)), "a"),
+		"a graph not of record": args(exports("other.onnx", graphSHA), "b"),
+	} {
+		if scoreMode(a) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := scoreMode(args(exports("graph.onnx", graphSHA), "scores")); err != nil {
+		t.Fatal(err)
+	}
+	table, err := pacing.ReadTable(filepath.Join(dir, "scores"), "scores")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for j, name := range names {
+	if table.Header.Meta["graph_sha256"] != graphSHA || table.Header.Meta["scorer"] != "go" {
+		t.Errorf("meta %v", table.Header.Meta)
+	}
+	for _, name := range []string{"p", "q"} {
 		want := make([]float32, n)
 		if _, err := binary.Decode(read(name+".bin"), binary.LittleEndian, want); err != nil {
 			t.Fatal(err)
 		}
+		got, err := pacing.Values[float32](table, name)
+		if err != nil {
+			t.Fatal(err)
+		}
 		differ := 0
 		for i := range want {
-			if math.Float32bits(outputs[j][i]) != math.Float32bits(want[i]) {
+			if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
 				differ++
 			}
 		}
-		if len(outputs[j]) != n || differ > 0 {
-			t.Errorf("%s: %d values, %d differ from Python's", name, len(outputs[j]), differ)
+		if len(got) != n || differ > 0 {
+			t.Errorf("%s: %d values, %d differ from Python's", name, len(got), differ)
 		}
 	}
 }
 
-// synthetic writes a rows table of one in-scope campaign-day and one out of scope, a plan table
-// and two scores tables of the rows.
+// synthetic writes a rows table of one in-scope campaign-day and one out of scope, plan tables of
+// plan days 0 to 18 and 0 to 21, and scores tables of the rows: CTR-DeepFM's, CVR-DeepFM's, LR's.
 func synthetic(t *testing.T, dir string) (rows *pacing.RowsTable, plan *pacing.Plan, ctr, cvr []float32) {
 	t.Helper()
 	const n = 260
@@ -270,7 +314,7 @@ func synthetic(t *testing.T, dir string) (rows *pacing.RowsTable, plan *pacing.P
 		{Name: "cost", Shape: []int64{n}, Data: cost},
 		{Name: "cpo", Shape: []int64{n}, Data: cpo},
 		{Name: "y", Shape: []int64{n}, Data: y},
-	}, map[string]any{}))
+	}, map[string]any{"days": []int{19}}))
 	rows, err := pacing.ReadRows(filepath.Join(dir, "rows"))
 	if err != nil {
 		t.Fatal(err)
@@ -281,19 +325,28 @@ func synthetic(t *testing.T, dir string) (rows *pacing.RowsTable, plan *pacing.P
 		share[h] = 1.0 / 24
 		cumulative[h] = float64(h+1) / 24
 	}
-	check(pacing.WriteTable(filepath.Join(dir, "plan"), "plan", []pacing.OutColumn{
-		{Name: "campaign", Shape: []int64{1}, Data: []int64{3}},
-		{Name: "w", Shape: []int64{1, 24}, Data: share},
-		{Name: "W", Shape: []int64{1, 24}, Data: cumulative},
-		{Name: "default_w", Shape: []int64{24}, Data: share},
-		{Name: "default_W", Shape: []int64{24}, Data: cumulative},
-	}, nil))
+	for name, days := range map[string][]int{"plan": {0, 18}, "plan21": {0, 21}} {
+		check(pacing.WriteTable(filepath.Join(dir, name), "plan", []pacing.OutColumn{
+			{Name: "campaign", Shape: []int64{1}, Data: []int64{3}},
+			{Name: "w", Shape: []int64{1, 24}, Data: share},
+			{Name: "W", Shape: []int64{1, 24}, Data: cumulative},
+			{Name: "default_w", Shape: []int64{24}, Data: share},
+			{Name: "default_W", Shape: []int64{24}, Data: cumulative},
+		}, map[string]any{"plan_days": days, "slices": 24}))
+	}
 	if plan, err = pacing.NewPlan([]int64{3}, share, cumulative, share, cumulative); err != nil {
 		t.Fatal(err)
 	}
-	for name, p := range map[string][]float32{"ctr": ctr, "cvr": cvr} {
-		check(pacing.WriteTable(filepath.Join(dir, name), "scores",
-			[]pacing.OutColumn{{Name: "p", Shape: []int64{n}, Data: p}}, map[string]any{"rows": rows.Table.SHA256}))
+	for name, s := range map[string]struct {
+		graph string
+		p     []float32
+	}{
+		"ctr":       {"final-ctr-deepfm-37-seed0.onnx", ctr},
+		"cvr":       {"final-cvr-deepfm-64-seed0.onnx", cvr},
+		"lr-scores": {"trial-lr-1.onnx", ctr},
+	} {
+		check(pacing.WriteTable(filepath.Join(dir, name), "scores", []pacing.OutColumn{{Name: "p", Shape: []int64{n}, Data: s.p}},
+			map[string]any{"rows": rows.Table.SHA256, "graph": s.graph}))
 	}
 	return rows, plan, ctr, cvr
 }
@@ -308,9 +361,9 @@ func TestRunWritesTheReplayOfPacing(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	args := func(out string, extra ...string) []string {
 		return append([]string{"--library", library(t), "--rows", filepath.Join(dir, "rows"),
-			"--scores", filepath.Join(dir, "ctr"), "--scores", filepath.Join(dir, "cvr"), "--output", "p",
+			"--scores", filepath.Join(dir, "ctr"), "--scores", filepath.Join(dir, "cvr"),
 			"--plan", filepath.Join(dir, "plan"), "--config", filepath.Join(root, "config", "pacing.json"),
-			"--pacer", "pid", "--index", "7", "--r", "0.5", "--model", "PROD", "--seed", "0",
+			"--pacer", "pid", "--index", "7", "--r", "0.5", "--model", "prod", "--seed", "0",
 			"--commit", commit, "--out", filepath.Join(dir, out), "--record", filepath.Join(dir, out+".json")}, extra...)
 	}
 	if err := runMode(args("replay")); err != nil {
@@ -378,7 +431,8 @@ func TestRunWritesTheReplayOfPacing(t *testing.T) {
 	}
 
 	// LR has one fit and no seed.
-	lr := slices.Delete(args("lr", "--model", "LR", "--seed", ""), 6, 8) // PROD's second --scores
+	lr := slices.Delete(args("lr", "--model", "lr", "--seed", ""), 6, 8) // PROD's second --scores
+	lr[5] = filepath.Join(dir, "lr-scores")
 	if err := runMode(lr); err != nil {
 		t.Fatal(err)
 	}
@@ -387,13 +441,25 @@ func TestRunWritesTheReplayOfPacing(t *testing.T) {
 		t.Errorf("LR replay: seed %v (%v)", lrTable.Header.Meta["seed"], err)
 	}
 
+	swapped := args("k")
+	swapped[5], swapped[7] = swapped[7], swapped[5]
+	lrWithProd := args("m", "--model", "lr", "--seed", "")
+	lrWithProd[5] = filepath.Join(dir, "lr-scores")
 	refused := map[string][]string{
-		"r 0.3":         args("a", "--r", "0.3"),
-		"short commit":  args("b", "--commit", "abc"),
-		"none index 1":  args("c", "--pacer", "none", "--index", "1"),
-		"pid index 24":  args("d", "--index", "24"),
-		"other output":  args("e", "--output", "pctcvr"),
-		"record exists": args("replay"),
+		"r 0.3":                 args("a", "--r", "0.3"),
+		"short commit":          args("b", "--commit", "abc"),
+		"none index 1":          args("c", "--pacer", "none", "--index", "1"),
+		"pid index 24":          args("d", "--index", "24"),
+		"upper-case model":      args("e", "--model", "PROD"),
+		"esmm with two tables":  args("g", "--model", "esmm"),
+		"esmm with ctr's table": slices.Delete(args("o", "--model", "esmm"), 6, 8),
+		"prod of seed 1":        args("h", "--seed", "1"),
+		"prod without a seed":   args("i", "--seed", ""),
+		"lr with a seed":        slices.Delete(args("j", "--model", "lr"), 6, 8),
+		"cvr before ctr":        swapped,
+		"lr with two tables":    lrWithProd,
+		"plan of days 0 to 21":  args("n", "--plan", filepath.Join(dir, "plan21")),
+		"record exists":         args("replay"),
 	}
 	if err := os.Rename(filepath.Join(dir, "ctr"), filepath.Join(dir, "ctr-moved")); err != nil {
 		t.Fatal(err)
@@ -414,10 +480,11 @@ func TestScoresFromAnotherRowsTableAreRefused(t *testing.T) {
 		map[string]any{"rows": strings.Repeat("0", 64)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readScores([]string{other}, "p", rows.Table.SHA256, len(ctr)); err == nil {
+	every := []*regexp.Regexp{regexp.MustCompile(`.*`)}
+	if _, _, err := readScores([]string{other}, every, "p", rows.Table.SHA256, len(ctr)); err == nil {
 		t.Error("accepted scores of another rows table")
 	}
-	if _, _, err := readScores([]string{filepath.Join(dir, "ctr")}, "p", rows.Table.SHA256, len(ctr)+1); err == nil {
+	if _, _, err := readScores([]string{filepath.Join(dir, "ctr")}, every, "p", rows.Table.SHA256, len(ctr)+1); err == nil {
 		t.Error("accepted scores of another length")
 	}
 }

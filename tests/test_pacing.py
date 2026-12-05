@@ -605,22 +605,28 @@ def small_rows(directory: Path) -> int:
     return n
 
 
-def score_tables(root: Path, n: int) -> dict[str, Path]:
+GRAPHS = {
+    "lr": ("trial-lr-1.onnx", ("p",)),
+    "ctr": ("final-ctr-deepfm-37-seed0.onnx", ("p",)),
+    "cvr": ("final-cvr-deepfm-64-seed0.onnx", ("p",)),
+    "esmm": ("final-esmm-38-seed0.onnx", ("pctr", "pcvr", "pctcvr")),
+}
+
+
+def score_tables(root: Path, rows: Path, n: int | None = None) -> dict[str, Path]:
+    """A scores table per graph of GRAPHS, scored from the rows table `rows` (`n` rows if given)."""
+    table = tables.read_table(rows, "rows", tables.ROWS)
+    n = table.columns["timestamp"].shape[0] if n is None else n
     rng = np.random.default_rng(6)
     found = {}
-    for name, outputs in (
-        ("lr", ("p",)),
-        ("ctr", ("p",)),
-        ("cvr", ("p",)),
-        ("esmm", ("pctr", "pcvr", "pctcvr")),
-    ):
+    for name, (graph, outputs) in GRAPHS.items():
         columns = [(o, (rng.random(n) * 0.05).astype(np.float32)) for o in outputs]
-        tables.write_table(root / name, "scores", columns, {"graph": name})
+        tables.write_table(root / name, "scores", columns, {"graph": graph, "rows": table.sha256})
         found[name] = root / name
     return found
 
 
-def plan_table(directory: Path, slices: int) -> None:
+def plan_table(directory: Path, slices: int, plan_days: tuple[int, int] = (0, 18)) -> None:
     rng = np.random.default_rng(7)
     s = rng.random((2, slices))
     s /= s.sum(axis=1, keepdims=True)
@@ -632,14 +638,14 @@ def plan_table(directory: Path, slices: int) -> None:
         np.full(slices, 1 / slices),
         np.cumsum(np.full(slices, 1 / slices)),
     )
-    pacing.write_plan(directory, arrays, {"slices": slices})
+    pacing.write_plan(directory, arrays, {"plan_days": list(plan_days), "slices": slices})
 
 
 @pytest.mark.usefixtures("same_versions")
 @pytest.mark.parametrize("model", [LR, PROD, ESMM])
 def test_replay_ref_writes_one_table_per_configuration(model: str, tmp_path: Path) -> None:
-    n = small_rows(tmp_path / "rows")
-    scores = score_tables(tmp_path, n)
+    small_rows(tmp_path / "rows")
+    scores = score_tables(tmp_path, tmp_path / "rows")
     plan_table(tmp_path / "plan", 24)
     dirs = {LR: [scores["lr"]], PROD: [scores["ctr"], scores["cvr"]], ESMM: [scores["esmm"]]}
     seed = None if model == LR else 0
@@ -684,22 +690,112 @@ def test_replay_ref_writes_one_table_per_configuration(model: str, tmp_path: Pat
         ),
         dtype=np.float32,
     )
-    found, _ = pacing.model_scores(PROD, [scores["ctr"], scores["cvr"]], n)
+    rows = tables.read_table(tmp_path / "rows", "rows", tables.ROWS)
+    found, _ = pacing.model_scores(PROD, 0, [scores["ctr"], scores["cvr"]], rows)
     assert found == product.astype(np.float64).tolist()
 
 
 @pytest.mark.usefixtures("same_versions")
 def test_replay_ref_refuses_scores_of_other_rows_or_a_missing_graph(tmp_path: Path) -> None:
     n = small_rows(tmp_path / "rows")
-    scores = score_tables(tmp_path, n + 1)
+    # Another rows table of the same length: the same columns, another meta.
+    c = tables.read_table(tmp_path / "rows", "rows", tables.ROWS).columns
+    pacing.write_rows(
+        tmp_path / "other",
+        c["x"],
+        c["timestamp"],
+        c["campaign"],
+        c["cost"],
+        c["cpo"],
+        c["y"],
+        {"source_sha256": "0" * 64},
+    )
+    scores = score_tables(tmp_path / "of-other", tmp_path / "other")
+    longer = score_tables(tmp_path / "longer", tmp_path / "rows", n + 1)
     plan_table(tmp_path / "plan", 24)
     args = (tmp_path / "plan", REPO / pacing.CONFIG, NONE, [0], 0.5, tmp_path / "out")
-    with pytest.raises(tables.TableRefused, match="rows"):
+    with pytest.raises(tables.TableRefused, match="scored from rows table"):
         pacing.replay_reference(tmp_path / "rows", [scores["lr"]], LR, None, *args)
+    with pytest.raises(tables.TableRefused, match="rows; the rows table has"):
+        pacing.replay_reference(tmp_path / "rows", [longer["lr"]], LR, None, *args)
     with pytest.raises(ValueError, match="LR has no seed"):
         pacing.replay_reference(tmp_path / "rows", [scores["esmm"]], ESMM, None, *args)
     with pytest.raises(ValueError, match="2 score tables"):
         pacing.replay_reference(tmp_path / "rows", [scores["ctr"]], PROD, 0, *args)
+
+
+@pytest.mark.usefixtures("same_versions")
+@pytest.mark.parametrize(
+    ("model", "seed", "tables_of"),
+    [
+        (LR, None, ["ctr"]),
+        (ESMM, 0, ["ctr"]),
+        (ESMM, 1, ["esmm"]),
+        (PROD, 0, ["ctr", "ctr"]),
+        (PROD, 0, ["cvr", "ctr"]),
+        (PROD, 1, ["ctr", "cvr"]),
+    ],
+)
+def test_replay_ref_refuses_scores_of_another_model_or_seed(
+    model: str, seed: int | None, tables_of: list[str], tmp_path: Path
+) -> None:
+    small_rows(tmp_path / "rows")
+    scores = score_tables(tmp_path, tmp_path / "rows")
+    plan_table(tmp_path / "plan", 24)
+    with pytest.raises(tables.TableRefused, match="scores of graph"):
+        pacing.replay_reference(
+            tmp_path / "rows",
+            [scores[k] for k in tables_of],
+            model,
+            seed,
+            tmp_path / "plan",
+            REPO / pacing.CONFIG,
+            NONE,
+            [0],
+            0.5,
+            tmp_path / "out",
+        )
+
+
+@pytest.mark.usefixtures("same_versions")
+@pytest.mark.parametrize(
+    ("plan_days", "meta_slices"), [((0, 21), 24), ((0, 18), 96), ((0, 17), 24)]
+)
+def test_replay_ref_refuses_a_plan_of_other_days_or_slices(
+    plan_days: tuple[int, int], meta_slices: int, tmp_path: Path
+) -> None:
+    small_rows(tmp_path / "rows")
+    scores = score_tables(tmp_path, tmp_path / "rows")
+    plan_table(tmp_path / "plan", 24, plan_days)
+    if meta_slices != 24:
+        header, _ = tables.read_header(tmp_path / "plan")
+        header["meta"]["slices"] = meta_slices
+        (tmp_path / "plan" / tables.HEADER).write_bytes(tables.header_text(header))
+    with pytest.raises(tables.TableRefused, match="expected plan days"):
+        pacing.replay_reference(
+            tmp_path / "rows",
+            [scores["lr"]],
+            LR,
+            None,
+            tmp_path / "plan",
+            REPO / pacing.CONFIG,
+            NONE,
+            [0],
+            0.5,
+            tmp_path / "out",
+        )
+
+
+def test_test_rows_take_the_plan_of_days_0_to_21() -> None:
+    def table(meta: dict[str, Any], width: int = 24) -> tables.Table:
+        return tables.Table({"w": np.zeros((1, width))}, meta, "")
+
+    plan_21 = table({"plan_days": [0, 21], "slices": 24})
+    pacing.check_plan_days(table({"days": [22, 28]}), plan_21)
+    pacing.check_plan_days(table({"days": [19, 21]}), table({"plan_days": [0, 18], "slices": 24}))
+    for days in ([19, 22], [], [29]):
+        with pytest.raises(tables.TableRefused):
+            pacing.check_plan_days(table({"days": days}), plan_21)
 
 
 def test_replay_table_holds_the_won_rows_hash(tmp_path: Path) -> None:
@@ -797,6 +893,8 @@ def test_select_pacers_takes_the_largest_utility_ties_to_the_smaller_index(recor
             assert chosen["none"] == {"utility": 1.0}
     assert json.loads((records / pacing.PACING).read_text(encoding="utf-8")) == record
     assert record["trials_sha256"] == sha256_file(records / pacing.PACING_TRIALS)
+    assert record["rows_sha256"] == record["plan_sha256"] == "ab" * 32
+    assert record["scores_sha256"] == {m: ["cd" * 32] for m in pacing.MODELS}
 
 
 def test_select_pacers_refuses_a_file_changed_since_its_commit(records: Path) -> None:
@@ -807,7 +905,9 @@ def test_select_pacers_refuses_a_file_changed_since_its_commit(records: Path) ->
         pacing.select_pacers(records)
 
 
-@pytest.mark.parametrize("defect", ["missing", "repeated", "seed", "config"])
+@pytest.mark.parametrize(
+    "defect", ["missing", "repeated", "seed", "config", "rows", "plan", "scores"]
+)
 def test_select_pacers_refuses_incomplete_records(records: Path, defect: str) -> None:
     lines = trial_lines(sha256_file(records / pacing.CONFIG))
     if defect == "missing":
@@ -816,8 +916,12 @@ def test_select_pacers_refuses_incomplete_records(records: Path, defect: str) ->
         lines[40] = lines[41]
     elif defect == "seed":
         lines[100]["seed"] = 1
-    else:
+    elif defect == "config":
         lines[100]["config_sha256"] = "0" * 64
+    elif defect == "scores":
+        lines[100]["scores_sha256"] = ["0" * 64]
+    else:
+        lines[100][f"{defect}_sha256"] = "0" * 64
     write_trials(records, lines)
     git(records, "commit", "-q", "-am", "edit")
     with pytest.raises(SelectionRefused):

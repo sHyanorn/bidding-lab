@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 
@@ -31,7 +32,13 @@ type versions struct {
 
 // checkVersions checks the Go release, the build, the library file and the library's own
 // version, in that order, and leaves the library loaded. Every mode runs it before reading data.
+// The library is hashed and loaded by one absolute path: dlopen searches the loader's path for a
+// name without a slash, which would load a file other than the one hashed.
 func checkVersions(library string) (versions, error) {
+	library, err := filepath.Abs(library)
+	if err != nil {
+		return versions{}, err
+	}
 	if err := checkGo(runtime.Version()); err != nil {
 		return versions{}, err
 	}

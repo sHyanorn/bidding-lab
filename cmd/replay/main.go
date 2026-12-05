@@ -1,14 +1,16 @@
 // Command replay scores rows through ONNX Runtime and replays the bids under daily campaign
 // budgets with the pacers of METHODS 10 (METHODS 11; D051 to D057).
 //
-//	replay score --library LIB --rows DIR --graph FILE --out DIR
-//	replay run --library LIB --rows DIR --scores DIR [--scores DIR] --output NAME --plan DIR
-//	    --config FILE --pacer none|pid|dual --index I --r 0.25|0.5 --model NAME --seed S
-//	    --commit SHA --out DIR --record FILE
+//	replay score --library LIB --exports records/exports.json --rows DIR --graph FILE --out DIR
+//	replay run --library LIB --rows DIR --scores DIR [--scores DIR] --plan DIR
+//	    --config FILE --pacer none|pid|dual --index I --r 0.25|0.5 --model lr|prod|esmm
+//	    [--seed S] --commit SHA --out DIR --record FILE
 //
 // Every mode checks the versions of PREREGISTRATION 13 before it reads data. score writes a
-// scores table of record; run writes a replay table and a record of its totals. Two --scores
-// tables give PROD, the float32 product of their outputs (D051).
+// scores table of record of a graph that records/exports.json lists; run writes a replay table
+// and a record of its totals. The model decides the scores tables and the output that bids
+// (D051): LR's p, ESMM's pctcvr, and for PROD the float32 product of CTR-DeepFM's and
+// CVR-DeepFM's p, each table scored from the rows table with the model's graph of the seed.
 package main
 
 import (
@@ -21,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,29 +69,40 @@ func required(fs *flag.FlagSet, args []string, names ...string) error {
 func scoreMode(args []string) error {
 	fs := flag.NewFlagSet("score", flag.ContinueOnError)
 	library := fs.String("library", "", "libonnxruntime.so.1.31.1 from the onnxruntime wheel")
+	exports := fs.String("exports", "", "records/exports.json, which lists the graph")
 	rowsDir := fs.String("rows", "", "rows table")
 	graph := fs.String("graph", "", "ONNX graph")
 	out := fs.String("out", "", "scores table to write")
-	if err := required(fs, args, "library", "rows", "graph", "out"); err != nil {
+	if err := required(fs, args, "library", "exports", "rows", "graph", "out"); err != nil {
 		return err
 	}
 	v, err := checkVersions(*library)
 	if err != nil {
 		return err
 	}
+	graphSHA, recorded, err := graphOfRecord(*exports, filepath.Base(*graph))
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(*graph)
+	if err != nil {
+		return err
+	}
+	if got := sha256Hex(data); got != graphSHA {
+		return fmt.Errorf("%s: SHA-256 %s; %s has %s", *graph, got, *exports, graphSHA)
+	}
+	names, err := graphOutputs(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *graph, err)
+	}
+	if !slices.Equal(names, recorded) {
+		return fmt.Errorf("%s: outputs %v; %s has %v", *graph, names, *exports, recorded)
+	}
 	rows, err := pacing.ReadRows(*rowsDir)
 	if err != nil {
 		return err
 	}
-	graphSHA, err := fileSHA256(*graph)
-	if err != nil {
-		return err
-	}
-	names, err := graphOutputs(*graph)
-	if err != nil {
-		return err
-	}
-	outputs, err := score(*graph, names, rows.X)
+	outputs, err := score(data, names, rows.X)
 	if err != nil {
 		return err
 	}
@@ -122,18 +136,17 @@ func runMode(args []string) error {
 	rowsDir := fs.String("rows", "", "rows table")
 	var scoreDirs list
 	fs.Var(&scoreDirs, "scores", "scores table; twice for PROD, CTR-DeepFM then CVR-DeepFM")
-	output := fs.String("output", "", "output of the scores tables that bids: p or pctcvr")
 	planDir := fs.String("plan", "", "plan table")
 	configPath := fs.String("config", "", "config/pacing.json")
 	pacerName := fs.String("pacer", "", "none, pid or dual")
 	index := fs.String("index", "", "configuration index; 0 for none")
 	share := fs.String("r", "", "budget as a share of logged spend: 0.25 or 0.5")
-	model := fs.String("model", "", "model name")
+	model := fs.String("model", "", "lr, prod or esmm")
 	seed := fs.String("seed", "", "seed of the model's fit; none for LR, which has one fit")
 	commit := fs.String("commit", "", "commit of the code")
 	out := fs.String("out", "", "replay table to write")
 	record := fs.String("record", "", "record of the totals to write")
-	if err := required(fs, args, "library", "rows", "scores", "output", "plan", "config", "pacer",
+	if err := required(fs, args, "library", "rows", "scores", "plan", "config", "pacer",
 		"index", "r", "model", "commit", "out", "record"); err != nil {
 		return err
 	}
@@ -149,6 +162,10 @@ func runMode(args []string) error {
 	if err != nil || (r != 0.25 && r != 0.5) {
 		return fmt.Errorf("--r %q: expected 0.25 or 0.5", *share)
 	}
+	bids, ok := bidOutput[*model]
+	if !ok {
+		return fmt.Errorf("--model %q: expected lr, prod or esmm", *model)
+	}
 	var seedValue any
 	if *seed != "" {
 		s, err := strconv.Atoi(*seed)
@@ -157,8 +174,12 @@ func runMode(args []string) error {
 		}
 		seedValue = s
 	}
-	if len(scoreDirs) > 2 {
-		return fmt.Errorf("--scores given %d times, expected once or twice", len(scoreDirs))
+	if (*seed == "") != (*model == "lr") {
+		return fmt.Errorf("--model %s with --seed %q: LR has no seed, the networks have one", *model, *seed)
+	}
+	graphs := graphPatterns(*model, *seed)
+	if len(scoreDirs) != len(graphs) {
+		return fmt.Errorf("--model %s needs %d --scores, got %d", *model, len(graphs), len(scoreDirs))
 	}
 	if !commitPattern.MatchString(*commit) {
 		return fmt.Errorf("--commit %q: expected 40 lower-case hex digits", *commit)
@@ -183,12 +204,15 @@ func runMode(args []string) error {
 	if err != nil {
 		return err
 	}
-	scores, scoreSHAs, err := readScores(scoreDirs, *output, rows.Table.SHA256, len(rows.Timestamp))
+	scores, scoreSHAs, err := readScores(scoreDirs, graphs, bids, rows.Table.SHA256, len(rows.Timestamp))
 	if err != nil {
 		return err
 	}
 	plan, planTable, err := pacing.ReadPlan(*planDir)
 	if err != nil {
+		return err
+	}
+	if err := checkPlanDays(rows.Table.Header.Meta, planTable.Header.Meta, plan.Slices); err != nil {
 		return err
 	}
 	settings := pacing.Settings{R: r, YBar: config.YBar, PhiLow: config.PhiLow, MuHigh: config.MuHigh, MinRows: pacing.MinRows}
@@ -228,19 +252,66 @@ func runMode(args []string) error {
 	return os.WriteFile(*record, append(raw, '\n'), 0o644)
 }
 
+// bidOutput is the output each model bids with (D051).
+var bidOutput = map[string]string{"lr": "p", "prod": "p", "esmm": "pctcvr"}
+
+// graphPatterns are the float32 graphs a model bids with, as patterns of their file names (D051,
+// D055): LR's selected trial; ESMM's fit of the seed; PROD's CTR-DeepFM, then CVR-DeepFM, fits.
+func graphPatterns(model, seed string) []*regexp.Regexp {
+	kinds := map[string][]string{"prod": {"ctr-deepfm", "cvr-deepfm"}, "esmm": {"esmm"}}[model]
+	if model == "lr" {
+		return []*regexp.Regexp{regexp.MustCompile(`^trial-lr-\d+\.onnx$`)}
+	}
+	out := make([]*regexp.Regexp, len(kinds))
+	for i, kind := range kinds {
+		out[i] = regexp.MustCompile(`^final-` + kind + `-\d+-seed` + regexp.QuoteMeta(seed) + `\.onnx$`)
+	}
+	return out
+}
+
+// checkPlanDays requires the plan of METHODS 10 for the rows' days: plan days 0 to 18 for rows of
+// validation days 19 to 21, 0 to 21 for rows of test days 22 to 28, and the meta's slices.
+func checkPlanDays(rowsMeta, planMeta map[string]any, width int) error {
+	days, _ := rowsMeta["days"].([]any)
+	within := func(first, last float64) bool {
+		for _, d := range days {
+			if f, ok := d.(float64); !ok || f < first || f > last {
+				return false
+			}
+		}
+		return len(days) > 0
+	}
+	var expected []any
+	switch {
+	case within(19, 21):
+		expected = []any{0.0, 18.0}
+	case within(22, 28):
+		expected = []any{0.0, 21.0}
+	}
+	found, _ := planMeta["plan_days"].([]any)
+	if expected == nil || !slices.Equal(found, expected) || planMeta["slices"] != float64(width) {
+		return fmt.Errorf("rows of days %v with a plan of days %v and %v slices in its meta, %d in its columns; expected plan days %v",
+			rowsMeta["days"], planMeta["plan_days"], planMeta["slices"], width, expected)
+	}
+	return nil
+}
+
 // readScores reads the bidding output of each scores table, which must have been scored from the
-// rows table, and returns the scores as float64: the one table's, or the float32 product of the
-// two tables' (PROD, D051).
-func readScores(dirs []string, output, rowsSHA string, n int) ([]float64, []string, error) {
+// rows table with the graph its pattern names, and returns the scores as float64: the one
+// table's, or the float32 product of the two tables' (PROD, D051).
+func readScores(dirs []string, graphs []*regexp.Regexp, output, rowsSHA string, n int) ([]float64, []string, error) {
 	var columns [][]float32
 	var shas []string
-	for _, dir := range dirs {
+	for i, dir := range dirs {
 		t, err := pacing.ReadTable(dir, "scores")
 		if err != nil {
 			return nil, nil, err
 		}
 		if t.Header.Meta["rows"] != rowsSHA {
 			return nil, nil, fmt.Errorf("%s: scored from rows table %v, expected %s", dir, t.Header.Meta["rows"], rowsSHA)
+		}
+		if g, _ := t.Header.Meta["graph"].(string); !graphs[i].MatchString(g) {
+			return nil, nil, fmt.Errorf("%s: scores of graph %q, expected %s", dir, g, graphs[i])
 		}
 		values, err := pacing.Values[float32](t, output)
 		if err != nil {
@@ -266,11 +337,38 @@ func readScores(dirs []string, output, rowsSHA string, n int) ([]float64, []stri
 	return scores, shas, nil
 }
 
-func fileSHA256(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
+func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return hex.EncodeToString(sum[:])
+}
+
+// graphOfRecord returns the SHA-256 and output names that records/exports.json holds for the
+// graph file named file, float32 or int8 (D055).
+func graphOfRecord(exports, file string) (string, []string, error) {
+	raw, err := os.ReadFile(exports)
+	if err != nil {
+		return "", nil, err
+	}
+	type graphFile struct {
+		File   string `json:"file"`
+		SHA256 string `json:"sha256"`
+	}
+	var record struct {
+		Graphs []struct {
+			Outputs []string  `json:"outputs"`
+			Float32 graphFile `json:"float32"`
+			Int8    graphFile `json:"int8"`
+		} `json:"graphs"`
+	}
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return "", nil, fmt.Errorf("%s: %w", exports, err)
+	}
+	for _, g := range record.Graphs {
+		for _, kind := range []graphFile{g.Float32, g.Int8} {
+			if kind.File == file {
+				return kind.SHA256, g.Outputs, nil
+			}
+		}
+	}
+	return "", nil, fmt.Errorf("%s: not a graph of %s", file, exports)
 }
