@@ -1,11 +1,12 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
-whole-file checks of R2, the anchor on days 0 to 21 (R3)."""
+whole-file checks of R2, the anchor on days 0 to 21 (R3) and the anchor read (R4)."""
 
 import argparse
 import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 
@@ -23,6 +24,7 @@ from bidding_lab.data import (
     sha256_file,
 )
 from bidding_lab.design import report
+from bidding_lab.reads import RESULTS, anchor_read
 from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
@@ -120,6 +122,13 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--bits", type=int, choices=sorted(anchor.MEMORY_LIMITS))
     step.add_argument("--lambda-only", action="store_true")
     p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
+    p = commands.add_parser(
+        "read-anchor", help="the anchor read R4: checks, the entry committed, then the test file"
+    )
+    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument("--interrupted", action="store_true", help="rerun of a read that did not finish")
+    p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
     args = parser.parse_args(argv)
 
     if args.command == "download":
@@ -138,6 +147,15 @@ def main(argv: list[str] | None = None) -> int:
         return checks(args.data, args.counts, args.out, args.commit)
     if args.command == "anchor":
         return anchor_dev(args.data, args.checks, args.out, args.commit, args.bits, args.threads)
+    if args.command == "read-anchor":
+        threads = args.threads
+
+        def runner(dev_path: Path, test_path: Path) -> dict[str, Any]:
+            return anchor.read_runs(dev_path, test_path, threads=threads)
+
+        code = anchor_read(args.repo, args.data, args.interrupted, runner)
+        print(f"wrote {args.repo / RESULTS}")
+        return code
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0
