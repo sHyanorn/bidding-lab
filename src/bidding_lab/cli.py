@@ -3,8 +3,9 @@ whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), 
 encoded features, the determinism run, the search, the pairs, the selection, the final fits,
 the pacing steps (configuration file, rows and plan tables, reference replay, pacer selection),
 the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, the
-comparisons of Go's scores and replays with Python's and the tuning records they gate, and the dry
-run of the main read with the steps its pipeline starts as child processes."""
+comparisons of Go's scores and replays with Python's and the tuning records they gate, the dry
+run of the main read with the steps its pipeline starts as child processes, the rehearsal, the
+manifest of the frozen set and the main read (R6)."""
 
 import argparse
 import dataclasses
@@ -44,7 +45,8 @@ from bidding_lab.data import (
     sha256_file,
 )
 from bidding_lab.design import report
-from bidding_lab.reads import INTERRUPTED, OVER_LIMIT, RESULTS, anchor_read
+from bidding_lab.manifest import FEATURES_DIR, GRAPHS_DIR, MANIFEST, MODELS_DIR, write_manifest
+from bidding_lab.reads import INTERRUPTED, MAIN_RESULTS, OVER_LIMIT, RESULTS, anchor_read, main_read
 from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
@@ -52,10 +54,6 @@ DEFAULT_CONVERSION_COUNTS = Path("records/conversion-counts.json")
 DEFAULT_CHECKS = Path("records/checks.json")
 DEFAULT_ANCHOR_DEV = Path("records/anchor-dev.json")
 DEFAULT_VOCABULARY = Path("records/vocabulary.json")
-# Outside the repository, beside the Parquet files (DATA.md).
-FEATURES_DIR = "features"
-MODELS_DIR = "m3"
-GRAPHS_DIR = "m4/graphs"
 THREADS = 2
 
 
@@ -427,56 +425,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--runs", type=Path, required=True, help="directory of the Go command's records")
     p.add_argument("--check", type=Path, help=f"default: <repo>/{compare.REPLAY_CHECK}")
-    p = commands.add_parser(
-        "dry-run", help="every output on validation days 19 to 21; records/dry-run.json (R5)"
-    )
-    p.add_argument("--repo", type=Path, default=Path("."))
-    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
-    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
-    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
-    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
-    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
-    p = commands.add_parser(
-        "rehearse", help="the pipeline with the test role on synthetic rows; records/rehearsal.json"
-    )
-    p.add_argument("--repo", type=Path, default=Path("."))
-    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
-    p.add_argument("--replay", type=Path, required=True, help="the Go command, built at HEAD")
-    p.add_argument("--library", type=Path, required=True, help="libonnxruntime.so.1.31.1 (D070)")
-    p.add_argument("--out-dir", type=Path, help=f"default: <data>/{pipeline.REHEARSAL_DIR}")
-    p.add_argument("--rows", type=int, default=synthetic.REHEARSAL_ROWS)
-    p.add_argument("--replicates", type=int, default=pipeline.REPLICATES)
-    p = commands.add_parser(
-        "check-dry-run", help="the dry run's tables and totals against M4's (known answers)"
-    )
-    p.add_argument("--repo", type=Path, default=Path("."))
-    p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
-    p.add_argument("--dry-run-dir", type=Path, help=f"default: <data>/{pipeline.DRY_RUN_DIR}")
-    p.add_argument("--m4-dir", type=Path, help=f"default: <data>/{pacing.M4_DIR}")
-    p = commands.add_parser("stage-ingest", help="pipeline step: rows and labels tables (D073)")
-    p.add_argument("--repo", type=Path, required=True)
-    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
-    p.add_argument("--dev", type=Path, required=True, help="the file of days 0 to 21")
-    p.add_argument("--source", type=Path, required=True, help="the file of the role's rows")
-    p.add_argument("--source-sha256", required=True)
-    p.add_argument("--vocabularies", type=Path, required=True)
-    p.add_argument("--counts", type=Path, required=True, help="count record of the test role")
-    p.add_argument("--out-dir", type=Path, required=True)
-    p = commands.add_parser("stage-compare", help="pipeline step: Go's scores against Python's")
-    p.add_argument("--repo", type=Path, required=True)
-    p.add_argument("--rows", type=Path, required=True)
-    p.add_argument("--python", type=Path, required=True)
-    p.add_argument("--go", type=Path, required=True)
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--graph", nargs="+", required=True)
-    p = commands.add_parser("stage-stats", help="pipeline step: one family's statistics (D075)")
-    p.add_argument("stage", choices=pipeline.STATISTICS)
-    p.add_argument("--repo", type=Path, required=True)
-    p.add_argument("--role", choices=sorted(steps.ROLES), required=True)
-    p.add_argument("--out-dir", type=Path, required=True)
-    p.add_argument("--replicates", type=int, required=True)
-    for kind in (pipeline.PYTHON, pipeline.GO, pipeline.INT8):
-        p.add_argument(f"--{kind}-not-computed", nargs="+", default=[], choices=pipeline.KINDS)
+comparisons of Go's scores and replays with Python's and the tuning records they gate, the dry
+run of the main read with the steps its pipeline starts as child processes, the rehearsal, the
+manifest of the frozen set and the main read (R6)."""
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -548,6 +499,19 @@ def main(argv: list[str] | None = None) -> int:
         "stage-stats",
     ):
         return pipeline_command(args)
+    if args.command == "manifest":
+        record = write_manifest(args.repo, args.data, args.copy_to)
+        print(
+            f"wrote {args.repo / MANIFEST}: {len(record['files'])} files, "
+            f"{record['copied_and_checked']} copied and checked"
+        )
+        return 0
+    if args.command == "read-main":
+        code = main_read(args.repo, args.data, args.replay, args.library, args.rerun)
+        print(
+            f"exit {code}; {args.repo / MAIN_RESULTS} is written when the pipeline reaches its end"
+        )
+        return code
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0

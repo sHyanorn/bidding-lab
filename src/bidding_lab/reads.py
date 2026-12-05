@@ -1,20 +1,26 @@
-"""The anchor read, step R4 (PREREGISTRATION 4, 11 S8 and 12; D024).
+"""The anchor read, step R4, and the main read, step R6 (PREREGISTRATION 4, 11 S8 and 12;
+D024, D080).
 
-The only code besides checks.py that names the test file (D021). The command checks, hashes the
-two files, writes and commits the read entry, and only then reads rows of the test file. It
-commits the results after each run, so the 2^18 results are committed before the 2^24 run starts.
+The only code besides checks.py that names the test file (D021). Each command checks, hashes the
+two files, writes and commits the read entry, and only then reads rows of the test file. The
+anchor read commits its results after each run, so the 2^18 results are committed before the
+2^24 run starts; the main read commits its results once, when the pipeline reaches its end.
 """
 
 import json
+import os
+import shutil
+import stat
 import subprocess
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bidding_lab import anchor
+from bidding_lab import anchor, pipeline
 from bidding_lab.checks import DEV_FILE, TEST_FILE, output_paths
 from bidding_lab.data import ChecksumMismatch
+from bidding_lab.manifest import ManifestRefused, check_manifest
 from bidding_lab.versions import check_versions
 
 # The commit of PREREGISTRATION.md (R1).
@@ -23,7 +29,12 @@ READS = Path("records/reads.jsonl")
 CHECKS = Path("records/checks.json")
 AMENDMENTS = Path("docs/AMENDMENTS.md")
 RESULTS = Path("results/anchor.json")
+MAIN_RESULTS = Path("results/main.json")
 ANCHOR_READ = "R4"
+MAIN_READ = "R6"
+READ_NAMES = {ANCHOR_READ: "the anchor read", MAIN_READ: "the main read"}
+# The main read's tables, in the data directory (D074, D080).
+MAIN_OUT = "r6"
 # Reruns (PREREGISTRATION 12 and S8), each recorded in AMENDMENTS.md before it starts.
 INTERRUPTED = "interrupted"
 OVER_LIMIT = "over-limit"
@@ -34,6 +45,9 @@ RERUN_SUBJECTS = {
 
 # Reads the test file: given the two files, yields the aggregate results after each run.
 Runner = Callable[[Path, Path], Iterator[dict[str, Any]]]
+# The main read's pipeline (D074): given the setup, the entry, the entry's commit and the
+# manifest's SHA-256, returns the exit code and the results, or None without results.
+MainRunner = Callable[[pipeline.Setup, dict[str, Any], str, str], tuple[int, dict[str, Any] | None]]
 
 
 class ReadRefused(RuntimeError):
@@ -76,16 +90,34 @@ def check_rerun(repo: Path, rerun: str, last: dict[str, Any]) -> None:
             )
     else:
         raise ValueError(f"rerun {rerun!r}: expected {INTERRUPTED} or {OVER_LIMIT}")
+    check_amendment(repo, rerun, last)
+
+
+def check_main_rerun(repo: Path, rerun: str, last: dict[str, Any]) -> None:
+    """D080: a rerun of the main read is `interrupted` only, of an entry without committed
+    results, after a line in docs/AMENDMENTS.md naming the entry's UTC time."""
+    if rerun != INTERRUPTED:
+        raise ReadRefused(f"--{rerun}: the main read reruns only after an interruption")
+    path = repo / MAIN_RESULTS
+    if path.exists() and json.loads(path.read_text(encoding="utf-8"))["read"] == last:
+        raise ReadRefused(f"--{rerun}: {MAIN_RESULTS} holds the results of {last['utc']}")
+    check_amendment(repo, rerun, last)
+
+
+def check_amendment(repo: Path, rerun: str, last: dict[str, Any]) -> None:
     amendments = repo / AMENDMENTS
     text = amendments.read_text(encoding="utf-8") if amendments.exists() else ""
     if last["utc"] not in text:
         raise ReadRefused(f"--{rerun}: {AMENDMENTS} does not name the read of {last['utc']}")
 
 
-def check_repository(repo: Path, rerun: str | None) -> dict[str, Any] | None:
+def check_repository(
+    repo: Path, rerun: str | None, read: str = ANCHOR_READ
+) -> dict[str, Any] | None:
     """PREREGISTRATION 12: the registration commit is an ancestor of HEAD, the working tree is
-    clean and `records/reads.jsonl` has no entry for R4. A rerun needs an earlier R4 entry and the
-    conditions of `check_rerun`; that entry is returned."""
+    clean and `records/reads.jsonl` has no entry for the read. A rerun needs an earlier entry
+    of the read and the conditions of `check_rerun` (R4) or `check_main_rerun` (R6); that entry
+    is returned."""
     ancestor = subprocess.run(
         ["git", "-C", str(repo), "merge-base", "--is-ancestor", REGISTRATION_COMMIT, "HEAD"],
         capture_output=True,
@@ -97,14 +129,14 @@ def check_repository(repo: Path, rerun: str | None) -> dict[str, Any] | None:
     dirty = git(repo, "status", "--porcelain", "--untracked-files=all")
     if dirty:
         raise ReadRefused(f"the working tree is not clean:\n{dirty}")
-    earlier = [e for e in read_entries(repo) if e.get("read") == ANCHOR_READ]
+    earlier = [e for e in read_entries(repo) if e.get("read") == read]
     if rerun is None:
         if earlier:
-            raise ReadRefused(f"{READS} has an entry for {ANCHOR_READ}: {earlier[-1]}")
+            raise ReadRefused(f"{READS} has an entry for {read}: {earlier[-1]}")
         return None
     if not earlier:
-        raise ReadRefused(f"--{rerun}: {READS} has no entry for {ANCHOR_READ}")
-    check_rerun(repo, rerun, earlier[-1])
+        raise ReadRefused(f"--{rerun}: {READS} has no entry for {read}")
+    (check_rerun if read == ANCHOR_READ else check_main_rerun)(repo, rerun, earlier[-1])
     return earlier[-1]
 
 
@@ -139,7 +171,7 @@ def commit_entry(repo: Path, entry: dict[str, Any]) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(entry) + "\n")
-    subject = f"Record the entry of the anchor read ({ANCHOR_READ})"
+    subject = f"Record the entry of {READ_NAMES[entry['read']]} ({entry['read']})"
     if "rerun" in entry:
         subject += ", " + RERUN_SUBJECTS[entry["rerun"]]
     return commit(repo, READS, subject)
@@ -184,3 +216,77 @@ def anchor_read(
         commit(repo, out, f"Record the results of the anchor read ({ANCHOR_READ}) at {last_run}")
         status = results["registered_status"]
     return 0 if status == anchor.COMPLETE else anchor.EXIT_OVER_MEMORY
+
+
+def go_versions(replay: Path, library: Path) -> dict[str, str]:
+    """D070's checks of the Go command, run by its mode `replay versions`, which reads no
+    table (D080)."""
+    done = subprocess.run(
+        [str(replay), "versions", "--library", str(library)], capture_output=True, text=True
+    )
+    if done.returncode != 0:
+        raise ReadRefused(f"replay versions: {done.stderr.strip() or done.returncode}")
+    versions: dict[str, str] = json.loads(done.stdout)
+    return versions
+
+
+def read_only(directory: Path) -> None:
+    """Every file and directory under `directory`, and itself, without write permission."""
+    for path in [*directory.rglob("*"), directory]:
+        os.chmod(path, stat.S_IMODE(path.stat().st_mode) & ~0o222)
+
+
+def main_read(
+    repo: Path,
+    data_dir: Path,
+    replay: Path,
+    library: Path,
+    rerun: str | None = None,
+    runner: MainRunner | None = None,
+) -> int:
+    """Step R6 (D080, D091): the checks in order, each before the entry; the entry committed;
+    the pipeline of D074 with the test role; `results/main.json` committed once when the
+    pipeline reaches its end, then `<data>/r6/` made read-only. Returns the pipeline's exit
+    code: 0, 3 when a process stayed over the memory limit, 1 when a process failed."""
+    check_versions()
+    earlier = check_repository(repo, rerun, MAIN_READ)
+    try:
+        manifest_sha256 = check_manifest(repo, data_dir)
+    except ManifestRefused as error:
+        raise ReadRefused(str(error)) from None
+    files = check_files(repo, data_dir)
+    go_versions(replay, library)
+    out_dir = data_dir / MAIN_OUT
+    if earlier is None and out_dir.exists():
+        raise ReadRefused(f"{out_dir} exists before the first main read")
+    code_commit = git(repo, "rev-parse", "HEAD").strip()
+    entry: dict[str, Any] = {
+        "read": MAIN_READ,
+        "utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "commit": code_commit,
+        "manifest_sha256": manifest_sha256,
+        "dev_sha256": files[DEV_FILE][1],
+        "test_sha256": files[TEST_FILE][1],
+    }
+    if earlier is not None:
+        entry["rerun"] = rerun
+        entry["rerun_of"] = earlier["utc"]
+    entry_commit = commit_entry(repo, entry)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    setup = pipeline.Setup(
+        role=pipeline.TEST,
+        repo=repo,
+        data_dir=data_dir,
+        source=files[TEST_FILE][0],
+        out_dir=out_dir,
+        replay=replay,
+        library=library,
+        commit=code_commit,
+    )
+    code, results = (runner or pipeline.run)(setup, entry, entry_commit, manifest_sha256)
+    if results is not None:
+        anchor.write_json(repo / MAIN_RESULTS, results)
+        commit(repo, MAIN_RESULTS, f"Record the results of the main read ({MAIN_READ})")
+        read_only(out_dir)
+    return code

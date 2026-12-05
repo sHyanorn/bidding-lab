@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 
@@ -45,16 +46,14 @@ func destroy(err *error, d interface{ Destroy() error }) {
 	}
 }
 
-// score runs the graph, given as the bytes whose SHA-256 was checked, over x, int64 [n, 11] row-major, with the session of D055: CPU only, one
-// intra-op and one inter-op thread, sequential execution, every graph optimisation, batches of
-// 16,384 rows from the first with the last partial batch kept. It returns each output's float32
-// values in row order.
-func score(graph []byte, names []string, x []int64) (out [][]float32, err error) {
+// newSession builds the session of D055 from the graph, given as the bytes whose SHA-256 was
+// checked: CPU only, one intra-op and one inter-op thread, sequential execution, every graph
+// optimisation. release frees the session, then its options.
+func newSession(graph []byte, names []string) (session *ort.DynamicAdvancedSession, release func() error, err error) {
 	opts, err := ort.NewSessionOptions()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer destroy(&err, opts)
 	for _, set := range []error{
 		opts.SetIntraOpNumThreads(1),
 		opts.SetInterOpNumThreads(1),
@@ -62,14 +61,25 @@ func score(graph []byte, names []string, x []int64) (out [][]float32, err error)
 		opts.SetGraphOptimizationLevel(ort.GraphOptimizationLevelEnableAll),
 	} {
 		if set != nil {
-			return nil, set
+			return nil, nil, errors.Join(set, opts.Destroy())
 		}
 	}
-	session, err := ort.NewDynamicAdvancedSessionWithONNXData(graph, []string{"x"}, names, opts)
+	session, err = ort.NewDynamicAdvancedSessionWithONNXData(graph, []string{"x"}, names, opts)
+	if err != nil {
+		return nil, nil, errors.Join(err, opts.Destroy())
+	}
+	return session, func() error { return errors.Join(session.Destroy(), opts.Destroy()) }, nil
+}
+
+// score runs the graph over x, int64 [n, 11] row-major, with the session of D055, in batches of
+// 16,384 rows from the first with the last partial batch kept. It returns each output's float32
+// values in row order.
+func score(graph []byte, names []string, x []int64) (out [][]float32, err error) {
+	session, closeSession, err := newSession(graph, names)
 	if err != nil {
 		return nil, err
 	}
-	defer destroy(&err, session)
+	defer func() { err = errors.Join(err, closeSession()) }()
 
 	n := len(x) / pacing.Fields
 	out = make([][]float32, len(names))
