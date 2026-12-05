@@ -1,0 +1,77 @@
+{
+  "selection_sha256": "382409c2f76c8c32f2cc6b4edcd8a30e1a8461850fbc365362e417f16f4b348e",
+  "records_commit": "b9d646a14b5b247a82452653cad9f383557e74ad",
+  "models": {
+    "ctr-deepfm": 37,
+    "cvr-deepfm": 64,
+    "esmm": 38,
+    "lr": 1
+  },
+  "moves": [],
+  "non_finite_fits": [],
+  "seed_0": [
+    {
+      "model": "ctr-deepfm",
+      "index": 37,
+      "log_loss_difference": 0.0,
+      "same_model_file": true,
+      "same_predictions": true
+    },
+    {
+      "model": "cvr-deepfm",
+      "index": 64,
+      "log_loss_difference": 0.0,
+      "same_model_file": true,
+      "same_predictions": true
+    },
+    {
+      "model": "esmm",
+      "index": 38,
+      "log_loss_difference": 0.0,
+      "same_model_file": true,
+      "same_predictions": true
+    }
+  ],
+  "y_bar": {
+    "value": 0.013305420313527825,
+    "positives": 136653,
+    "rows": 10270476
+  },
+  "files": {
+    "final-ctr-deepfm-37-seed0.pt": "3e44d8aa5a79806139d867eb48d6f5cf9137ef810c4eef74b7997ab022a74d70",
+    "final-ctr-deepfm-37-seed0.npy": "9ec48443a5d56297a08b5a98dc417d2659a2eca4dd314fd2f9d505fc51f4f22d",
+    "final-ctr-deepfm-37-seed1.pt": "841ec2928afeac623682db60671150473774841df61ff5b74e95658566e65761",
+    "final-ctr-deepfm-37-seed1.npy": "8e1c572908f9e2665f74df82c1a5c8bad75195249c492458c39778d33214b15d",
+    "final-ctr-deepfm-37-seed2.pt": "79d0d150491f8f5bec4bb828c7aed8254877999982db55e50ba306e088ad0ff3",
+    "final-ctr-deepfm-37-seed2.npy": "cb5814e664c8a3d81888f33a2e19bf79c80695d35397a46fe6a2880bde88190f",
+    "final-ctr-deepfm-37-seed3.pt": "13b57fdb257abf6174012363c28b4855bc961ed6edddf93d29ae6264d7b24ea7",
+    "final-ctr-deepfm-37-seed3.npy": "6d8f168df38db93a6a646c4999b84b92eb17300d94781f9caa2e6f469dd100e8",
+    "final-ctr-deepfm-37-seed4.pt": "b6f7f7ac52e1d3093a10bf9a06b1de477d3f530edc0bfbdf82b73f844122d9a0",
+    "final-ctr-deepfm-37-seed4.npy": "be59f49690c0d6e8c2f84a25b92a9eaad749b05988b8680887ee164c939c46c5",
+    "final-cvr-deepfm-64-seed0.pt": "4fab6cf007571e12016c13b35e5c4fd11ae3823c10dcab499806743c041ca081",
+    "final-cvr-deepfm-64-seed0.npy": "24a81e40b9b61df48b2c9daebaf7d41b809b0780732bf984b1bdd1bd821494f5",
+    "final-cvr-deepfm-64-seed1.pt": "d4df99aeca91a3c5b545636e049938daae99c1f4991d70c00ad637bb170e8e6f",
+    "final-cvr-deepfm-64-seed1.npy": "ec8fe44d28f27d9dad6980a2da16e5484d250b3cddfaaba300adbed4c8e0abbd",
+    "final-cvr-deepfm-64-seed2.pt": "310cec6d66da62c769a7493798bea9beccf6bc5f28a0c6031e247ee78185acca",
+    "final-cvr-deepfm-64-seed2.npy": "3a9d6e7379fa081dda9f8d50e7823e1c050d07f9f65dce76c4c6b65a34848414",
+    "final-cvr-deepfm-64-seed3.pt": "22b9d338845b78764e9ee3cabaf6e35827937c53aac1228dd1a071965eff0d25",
+    "final-cvr-deepfm-64-seed3.npy": "c9c9fe9fa9098813d00e88b912092c201c8a5aa3f89f8f03a73ec6f42b5a8e9c",
+    "final-cvr-deepfm-64-seed4.pt": "6cc84b14b85c91683bf1569b719f4a70659f2ae7f53efc839f84ecac3f3e8f10",
+    "final-cvr-deepfm-64-seed4.npy": "10f34635e55c8c03fede2ad68022d395cf235abde623f38a2ce0994eda82099e",
+    "final-esmm-38-seed0.pt": "dacbc3857e6a7a9649c76e5d77f7d59fe6e7a5d02325b48ddb8441262afe9246",
+    "final-esmm-38-seed0.npy": "ab206dde8d16ded516154d5766da3a6d96d895cc221df8631b30e17219af70fb",
+    "final-esmm-38-seed1.pt": "aefe1d4523c3926cfe030e3ed5bb17215c0757ac801dd3eadeac1be9ec9fc851",
+    "final-esmm-38-seed1.npy": "6eb04e0fd735aaf01e664bb0516fc59eadaad5952b2c79f3cb0d484a7b7f9c6f",
+    "final-esmm-38-seed2.pt": "9d74e309ab2a3b29512fa1d77731c4a0195decde4ea23129c1033264f4a9bfcb",
+    "final-esmm-38-seed2.npy": "b0cdd4ef4211e6fc8cd6c0923d5c07e48dc0b0756707fe2fab30564cc77bbbc1",
+    "final-esmm-38-seed3.pt": "bab348d470c25416c84d4e27e34fa7b776b594dcc03c2c1afe46a70f2d0d8064",
+    "final-esmm-38-seed3.npy": "18ad70c00ee98430f78e67000621837bdc6cfd85543ff349f56ceead1ce59064",
+    "final-esmm-38-seed4.pt": "b2d584c1b8ac5c0a59fb37543056f6e5d151e25495616ef413886e9f9cf8d3a3",
+    "final-esmm-38-seed4.npy": "52f0acbdd9b2b1b644b23959b4f53aa66560ac586008f5f5930748e0371cfdca",
+    "trial-lr-1.pt": "5f1e6024383aa79d69bb1aa90f19f142783a398b030401a2dccd5c254a76076e",
+    "trial-lr-1.npy": "59c1e5f4f77ba628f4a0ef8b8c738bb9b53f964a67d02758db83c2e228e7ee74"
+  },
+  "copied_and_checked": 32,
+  "commit": "e5042afd0be1f0a9474b35cb8a0885eebcfeac54",
+  "utc": "2026-12-05T15:28:28Z"
+}
