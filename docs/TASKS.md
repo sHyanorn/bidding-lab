@@ -4,13 +4,14 @@ Check off each item when it is done. All tests pass at the end of every mileston
 
 ## M0 Set-up
 - [ ] SPEC, METHODS, PREREGISTRATION (with blanks), DATA, DECISIONS D001 to D022, TASKS
-- [ ] pyproject.toml and uv.lock (D001); go.mod; ruff, mypy, pytest, golangci-lint; CI on synthetic data
-- [ ] `scripts/data.sha256`; the download command; the counts command, which reads the six columns of DATA.md and writes the five per-day counts and nothing else
+- [x] pyproject.toml and uv.lock (D001); ruff, mypy, pytest; CI on synthetic data
+- [x] `scripts/data.sha256`; the download command; the counts command, which reads the six columns of DATA.md and writes the five per-day counts and nothing else
 
 ## M1 Data and registration
-- [ ] Download; SHA-256 checked (R0)
-- [ ] Per-day counts into `records/counts.json`; the blanks of PREREGISTRATION 10 filled by a command; S1 to S4 applied
-- [ ] PREREGISTRATION.md and METHODS.md committed (R1)
+- [x] Download; SHA-256 checked (R0)
+- [x] Per-day counts into `records/counts.json`; the blanks of PREREGISTRATION 10 filled by a command; S1 to S4 applied
+- [x] Conversion id counts into `records/conversion-counts.json` (PREREGISTRATION 3)
+- [x] PREREGISTRATION.md and METHODS.md committed (R1)
 - [ ] Whole-file checks S5; days 0 to 21 and test days 22 to 28 written to two Parquet files outside the repository (R2)
 
 ## M2 Anchor
@@ -31,7 +32,7 @@ Check off each item when it is done. All tests pass at the end of every mileston
 ## M4 Pacing and serving
 - [ ] Plan shares; budgets; Python reference replay with `none`, `pid` and `dual`; known-answer tests
 - [ ] ONNX and int8 exports; agreement of torch and ONNX Runtime on validation rows
-- [ ] Go module: pacers, ONNX scoring, `replay`; known-answer tests; Go against Python ONNX Runtime, compared bit for bit
+- [ ] Go module (`go.mod`): pacers, ONNX scoring, `replay`; golangci-lint in CI; known-answer tests; Go against Python ONNX Runtime, compared bit for bit
 - [ ] Go replay against the Python replay on the same scores on validation days: identical wins and totals
 - [ ] Pacer tuning on validation days; Go scoring time, float32 and int8, on validation-day rows
 
