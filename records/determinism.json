@@ -1,0 +1,88 @@
+{
+  "model": "esmm",
+  "index": 152,
+  "epochs": 1,
+  "training_rows": 10270476,
+  "validation_rows": 1697400,
+  "table_sizes": [
+    675,
+    10,
+    64,
+    1752,
+    18,
+    52,
+    31,
+    16721,
+    12,
+    31,
+    23
+  ],
+  "data_seed": 0,
+  "fits": [
+    {
+      "status": "complete",
+      "threads": 4,
+      "vm_hwm_bytes": 1670193152,
+      "wall_seconds": 638.8,
+      "epoch_seconds": [
+        618.0
+      ],
+      "utc_start": "2026-12-05T05:23:23Z",
+      "utc_end": "2026-12-05T05:34:02Z",
+      "model_sha256": "610b987e2a47b7e42c13bcb21bd7559fb298117de352bdc81a7b10b9895c010c",
+      "predictions_sha256": "ce93df750480005fb1786dd376736ec9f9a1bcf3cddad77f7f9ba56719c35b1f"
+    },
+    {
+      "status": "complete",
+      "threads": 4,
+      "vm_hwm_bytes": 1650876416,
+      "wall_seconds": 553.1,
+      "epoch_seconds": [
+        533.9
+      ],
+      "utc_start": "2026-12-05T05:34:07Z",
+      "utc_end": "2026-12-05T05:43:20Z",
+      "model_sha256": "610b987e2a47b7e42c13bcb21bd7559fb298117de352bdc81a7b10b9895c010c",
+      "predictions_sha256": "ce93df750480005fb1786dd376736ec9f9a1bcf3cddad77f7f9ba56719c35b1f"
+    },
+    {
+      "status": "complete",
+      "threads": 2,
+      "vm_hwm_bytes": 1650552832,
+      "wall_seconds": 746.2,
+      "epoch_seconds": [
+        710.5
+      ],
+      "utc_start": "2026-12-05T05:43:24Z",
+      "utc_end": "2026-12-05T05:55:50Z",
+      "model_sha256": "903382f431661fb917e97e422d901b7768d814633342b15cfa6b950b4ce47113",
+      "predictions_sha256": "a635ca42185f74f1a931cab7d2424a69aa25d44bc4a0b77e4c98e5815c5d1fc4"
+    }
+  ],
+  "4_and_4_threads": {
+    "identical": true,
+    "max_abs_difference": 0.0,
+    "same_model_file": true
+  },
+  "2_and_4_threads": {
+    "identical": false,
+    "max_abs_difference": 0.0947226881980896,
+    "same_model_file": false
+  },
+  "cpu": "Intel(R) Core(TM) Ultra 7 256V",
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "torch": "2.15.0",
+    "onnx": "1.23.2",
+    "onnxscript": "0.7.2",
+    "onnxruntime": "1.31.1"
+  },
+  "commit": "c6673dc272a1b4fde94eb8bef2c8bbfbd8d6bc5a",
+  "utc_start": "2026-12-05T05:23:15Z",
+  "utc_end": "2026-12-05T05:55:52Z",
+  "wall_seconds": 1956.6
+}
