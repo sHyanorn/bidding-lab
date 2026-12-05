@@ -5,10 +5,13 @@
 //	replay run --library LIB --rows DIR --scores DIR [--scores DIR] --plan DIR
 //	    --config FILE --pacer none|pid|dual --index I --r 0.25|0.5 --model lr|prod|esmm
 //	    [--seed S] --commit SHA --out DIR --record FILE
+//	replay versions --library LIB
 //
 // Every mode checks the versions of PREREGISTRATION 13 before it reads data. score writes a
 // scores table of record of a graph that records/exports.json lists; run writes a replay table
-// and a record of its totals. The model decides the scores tables and the output that bids
+// and a record of its totals; versions runs the checks alone, prints the versions as one JSON
+// line and reads no table, so that the main read can run them before its entry (D080). The
+// model decides the scores tables and the output that bids
 // (D051): LR's p, ESMM's pctcvr, and for PROD the float32 product of CTR-DeepFM's and
 // CVR-DeepFM's p, each table scored from the rows table with the model's graph of the seed.
 package main
@@ -20,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -39,15 +43,36 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected a mode: score or run")
+		return errors.New("expected a mode: score, run or versions")
 	}
 	switch args[0] {
 	case "score":
 		return scoreMode(args[1:])
 	case "run":
 		return runMode(args[1:])
+	case "versions":
+		return versionsMode(args[1:], os.Stdout)
 	}
-	return fmt.Errorf("mode %q: expected score or run", args[0])
+	return fmt.Errorf("mode %q: expected score, run or versions", args[0])
+}
+
+// versionsMode runs the checks of D070 and writes the versions to out as one JSON line.
+func versionsMode(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("versions", flag.ContinueOnError)
+	library := fs.String("library", "", "libonnxruntime.so.1.31.1 from the onnxruntime wheel")
+	if err := required(fs, args, "library"); err != nil {
+		return err
+	}
+	v, err := checkVersions(*library)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(raw))
+	return err
 }
 
 // required parses the flags and refuses an empty value of any flag named.

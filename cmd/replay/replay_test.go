@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -91,6 +93,35 @@ func TestVersionsOfThisBuild(t *testing.T) {
 	}
 	if v.Onnxruntime != "1.31.1" || v.LibrarySHA256 != librarySHA256 {
 		t.Errorf("versions %+v", v)
+	}
+}
+
+// TestVersionsModePrintsOneLine: the mode the main read runs before its entry (D080) prints the
+// checked versions as one JSON line, and refuses another library file without printing.
+func TestVersionsModePrintsOneLine(t *testing.T) {
+	var out bytes.Buffer
+	if err := versionsMode([]string{"--library", library(t)}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var printed map[string]string
+	if err := json.Unmarshal(out.Bytes(), &printed); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"go": goVersion, "onnxruntime_go": ortModuleVersion,
+		"onnxruntime": ortVersion, "library_sha256": librarySHA256}
+	if !maps.Equal(printed, want) || strings.Count(out.String(), "\n") != 1 {
+		t.Errorf("printed %q", out.String())
+	}
+	other := filepath.Join(t.TempDir(), "libonnxruntime.so.1.31.1")
+	if err := os.WriteFile(other, make([]byte, libraryBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if versionsMode([]string{"--library", other}, &out) == nil || out.Len() != 0 {
+		t.Errorf("another library: printed %q", out.String())
+	}
+	if versionsMode(nil, &out) == nil {
+		t.Error("accepted no --library")
 	}
 }
 
