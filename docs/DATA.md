@@ -36,7 +36,7 @@ Columns, tab-separated:
 | `campaign` | campaign identifier | feature; budget unit |
 | `conversion` | 1 if a conversion followed within 30 days, attributed or not | per-day counts; the delay of the λ fit (METHODS 5.1) |
 | `conversion_timestamp` | time of the conversion, -1 if none | attribution model of the anchor |
-| `conversion_id` | conversion identifier, -1 if none | conversion counts (PREREGISTRATION 3); attribution weights of the anchor |
+| `conversion_id` | conversion identifier, -1 if none | conversion counts (PREREGISTRATION 3); attribution weights of `U_A` (METHODS 8) |
 | `attribution` | 1 if the conversion was attributed to Criteo | labels |
 | `click` | 1 if the impression was clicked | labels |
 | `click_pos` | position of the click before a conversion, 0 for the first | labels |
@@ -50,12 +50,12 @@ Columns, tab-separated:
 
 ## What is read before the registration
 
-After the download and before `docs/PREREGISTRATION.md` was committed, one script read six columns (`timestamp`, `click`, `conversion`, `attribution`, `click_pos`, `click_nb`) and wrote, per day, the number of rows, clicks, rows with `conversion = 1`, last-click attributed conversions (`lc`) and CTCVR positives (`click x lc`) (METHODS 2). The counts are aggregate and are committed in `records/counts.json`. A second command then read these six columns and a seventh, `conversion_id`, and wrote how the `lc` rows map to conversion ids, in `records/conversion-counts.json` (PREREGISTRATION 3 and 4). Nothing else of the data was read, converted or summarised before that commit.
+After the download and before `docs/PREREGISTRATION.md` was committed, the `counts` command read six columns (`timestamp`, `click`, `conversion`, `attribution`, `click_pos`, `click_nb`) and wrote, per day, the number of rows, clicks, rows with `conversion = 1`, last-click attributed conversions (`lc`) and CTCVR positives (`click x lc`) (METHODS 2). The counts are aggregate and are committed in `records/counts.json`. The `conversions` command then read these six columns and a seventh, `conversion_id`, and wrote how the `lc` rows map to conversion ids, in `records/conversion-counts.json` (PREREGISTRATION 3 and 4). Nothing else of the data was read, converted or summarised before that commit.
 
 ## Where the data live
 
 Outside the repository, in a data directory given by `--data` (default `~/data/criteo-attribution/`):
 
 - the archive;
-- `days-00-21.parquet` and `test-days-22-28.parquet`, written by the whole-file checks (R2) after the registration: the 21 used columns of days 0 to 21 and of the test days 22 to 28, in file order. Only the checks, the anchor read and the main read open the test file (PREREGISTRATION 4). `uid` is not copied, rows removed by S5a are not written, and days 29 and later are not copied. Their rows, sizes and SHA-256 are in `records/checks.json`;
-- encoded feature arrays and model files, whose sizes are recorded with each run.
+- `days-00-21.parquet` and `test/test-days-22-28.parquet`, written by the whole-file checks (R2) after the registration: the 21 used columns of days 0 to 21 and of the test days 22 to 28, in file order. The test file sits in a directory of its own, so no listing of the data directory finds it; only the checks, the anchor read and the main read open the test file (PREREGISTRATION 4). `uid` is not copied, rows removed by S5a are not written, and days 29 and later are not copied. Their rows, sizes and SHA-256 are in `records/checks.json`;
+- encoded feature arrays and model files; the manifest of the frozen set lists the SHA-256 of those the main read uses (PREREGISTRATION 6).
