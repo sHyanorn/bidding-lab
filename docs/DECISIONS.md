@@ -175,3 +175,99 @@ Format: ID, date, decision, rationale, alternatives. Append new decisions at the
 - Decision: the bidders' predictions stay float64, as scikit-learn returns them and the notebook uses them. Every sum of the anchor's results is added in row order by `utility.row_order_sum`: utilities per test day and over the test days, the mean prediction in calibration, and each replicate sum. The sums of bid factors per conversion in the `U_A` normaliser are added in row order by `np.bincount`
 - Rationale: METHODS 1 makes predictions float32 without naming the models; METHODS 5.1 builds the anchor bidders as the notebook does, whose scikit-learn predictions are float64, and is the more specific rule for the anchor. Row order makes each sum independent of how numpy splits an array for pairwise summation (METHODS 1)
 - Alternatives: float32 predictions (METHODS 1's general rule, not the notebook's computation); numpy's pairwise sums (their last bits depend on the array's length and layout)
+
+## D030 The embedding penalty counts every lookup and divides by the batch size
+- Date: 2026-12-05, before any fit on real rows
+- Decision: the penalty is `λ_emb` times the sum, over the `n x 11` lookups of a batch of `n` rows, of the squared rows of `V`, divided by `n`; a row looked up twice counts twice. The first-order weights `w` and the MLP weights carry no penalty. ESMM counts it once, for its one `V` (`models.embedding_penalty`)
+- Rationale: METHODS 5.5 adds "`λ_emb` times the sum of squares of the embedding rows looked up in the batch, divided by the batch size". Summed over lookups, it is the batch mean of each example's squared norm over its 11 embeddings, the quantity a division by the batch size implies; "embedding rows" are rows of `V`, the table METHODS 5.3 calls the embedding
+- Alternatives: each distinct row once (a sum over a set of table rows divided by a number of examples); the whole table, as DeepCTR-Torch and FuxiCTR penalise (METHODS names only the rows looked up)
+
+## D031 Initialisation as in FuxiCTR
+- Date: 2026-12-05, before any fit on real rows
+- Decision: every embedding table (`V` and each tower's `w`) from a normal distribution with mean 0 and standard deviation 1e-4; Linear weights by `torch.nn.init.xavier_normal_`; every bias 0, the towers' included. Index 0 of a field is initialised like any other row (`models.initialise`)
+- Rationale: METHODS 5.3 to 5.5 leave the initialisation open. FuxiCTR is the code of the BARS benchmark (Zhu et al. 2020), which PREREGISTRATION 8 and 14 cite on tuning; DeepCTR-Torch's default embedding `init_std` is also 1e-4
+- Alternatives: torch's defaults (embeddings from N(0, 1), Kaiming-uniform Linear layers)
+
+## D032 One log loss, from the float32 predictions
+- Date: 2026-12-05, before any fit on real rows
+- Decision: every log loss of the in-study models (early stopping, selection, reported values) is `stats.log_loss`: the float32 probabilities converted to float64, `-log p` on rows with label 1 and `-log1p(-p)` on rows with label 0, no clipping, added in row order and divided by the number of rows. A prediction of 0 with label 1, or of 1 with label 0, gives an infinite loss, which is recorded and never selected
+- Rationale: METHODS 1 makes predictions float32 and sums float64 in row order; bids use those probabilities, so the loss that selects a model is theirs. PREREGISTRATION S8 already counts a trial with a non-finite validation prediction as infinite log loss, never selected. `log1p(-p)` keeps the digits of `1 - p` that `log(1 - p)` loses for small `p`, and CTCVR labels are rare (`y` has mean 0.0133 on training days: 136,653 positives, PREREGISTRATION 10, in 10,270,476 rows, `records/counts.json`)
+- Alternatives: the loss from logits (always finite, but not the loss of the probabilities bids use); clipping `p` (changes the loss of a saturated prediction)
+
+## D033 Early stopping on each network's own objective, without the penalty
+- Date: 2026-12-05, before any fit on real rows
+- Decision: after each epoch, in eval mode and without the embedding penalty, by D032's log loss: CTR-DeepFM, `click` on all validation rows; CVR-DeepFM, `lc` on clicked validation rows; ESMM, the log loss of `pCTR` on `click` plus that of `pCTCVR` on `y`, both on all validation rows. Selection still uses the validation CTCVR log loss (METHODS 6)
+- Rationale: METHODS 5.5 stops "on the validation loss of the model's own objective with patience 2"; ESMM's objective is the sum of its two terms (METHODS 5.4). Eval mode turns dropout off, so an epoch's validation loss depends on its weights alone and repeats exactly (METHODS 1 and 5.5). The penalty's size depends on `λ_emb`, which differs between configurations; without it, epochs are compared by their fit to the labels
+- Alternatives: with the penalty (the stopping epoch then depends on `λ_emb` as well as on fit); the CTCVR log loss for every network (not the own objective METHODS names)
+
+## D034 Vocabulary order and the time bucket in integers
+- Date: 2026-12-05, before any fit on real rows
+- Decision: per field, the values METHODS 4 keeps are numbered from 1 by descending row count on training days 0 to 18, ties to the smaller value; every other value is 0, a row of the table that trains like any other. The time bucket is a field like the others and goes through the same rule. The bucket is computed in integers: for `t >= 0`, `floor(log2(1 + t)) = floor(log2(1 + floor(t)))`, read from the binary exponent of `1 + floor(t)` (`features.time_bucket`)
+- Rationale: METHODS 4 fixes which values are kept ("at least 10 rows, at most the 262,144 most frequent (ties to the smaller value), numbered from 1") but not their order; the order the cap already uses makes the numbering a function of the training counts alone. A float `log2` of `1 + t` just below a power of 2 can round up to it and move the row to the next bucket; the integer form cannot
+- Alternatives: numbering by value (the same set in another order)
+
+## D035 ESMM exports three outputs; LR keeps float64 coefficients for its graph
+- Date: 2026-12-05, before any fit on real rows
+- Decision: ESMM's export has three float32 `[n]` outputs, `pctr`, `pcvr` and `pctcvr`, with `pctcvr = pctr x pcvr` computed in float32 inside the model; a DeepFM export has one, `p`. LR keeps its coefficients and intercept in float64 with the field offsets (`models.LR`); M4 builds its ONNX graph from them (the sum of the row's 11 coefficients and the intercept, then the sigmoid) and checks it against LR's float32 predictions within 1e-5, as S7 checks the networks
+- Rationale: METHODS 11 fixes the input and float32 `[n]` probabilities for each network; H2 and ESMM-pub need ESMM's `pcvr` (METHODS 5.4 and 7), so one export serves all three, and a product inside the graph is computed by the one ONNX Runtime library that both Python and Go run, so the two languages get the same number. METHODS 11 names the networks only, while the Go replay scores every model of H3 to H5, LR among them
+- Alternatives: `pctcvr` only (H2 and ESMM-pub would need a second export); LR scored in Python only (the Go replay could not bid with LR)
+
+## D036 Adam: torch's fused implementation
+- Date: 2026-12-05, before any fit on real rows
+- Decision: `torch.optim.Adam(fused=True)` with betas (0.9, 0.999), eps 1e-8, no weight decay, dense gradients and the configuration's learning rate, for every network fit
+- Rationale: METHODS 5.5 fixes "Adam with β1 0.9, β2 0.999, ε 1e-8" but not torch's implementation, and the two implementations differ in the last bits (up to 1.5e-8 after 20 steps of a small synthetic ESMM), so one is fixed before the first fit. On synthetic data at the vocabulary cap (ESMM, k 32, [400, 400, 400]) the fused optimizer step took 0.035 s against 0.26 to 0.30 s and the peak was 2.53 GB against 2.90 GB; with the 0.65 GB of encoded arrays a fit at the cap comes to about 3.18 GB against 3.55 GB, beside S8's limit of 3 GiB (3.22 GB). `SparseAdam` updates only the rows in the batch, lazy Adam, another algorithm
+- Alternatives: the for-loop implementation (about twice the search time at the cap, and about 3.55 GB with the arrays, over S8's limit); `SparseAdam` (not Adam)
+
+## D037 LR: float32 predictions, one fit
+- Date: 2026-12-05, before any fit on real rows
+- Decision: LR's predictions are float32 (the sigmoid in float64, then cast); its coefficients and intercept stay float64. The search fit at the selected `C` is the final LR. Each fit records `n_iter_` and its warnings; reaching `max_iter = 1000` is recorded, not a stop
+- Rationale: METHODS 1 makes predictions float32; D029 kept float64 for the anchor only, as the notebook's computation. PREREGISTRATION 5 gives LR one fit, and lbfgs has no seed, so a refit would repeat the search fit. METHODS 5.2 sets `max_iter` and no rule stops on it
+- Alternatives: float64 predictions (not METHODS 1); a separate final fit (the same fit again)
+
+## D038 Batches, batch order and seeds
+- Date: 2026-12-05, before any fit on real rows
+- Decision: batches of 4,096 rows with the last partial batch kept (1,804 rows for CTR-DeepFM and ESMM, 3,508 for CVR-DeepFM); each epoch's order is one permutation of the training rows from a `torch.Generator` seeded with the fit's seed, drawn in sequence across epochs; `torch.manual_seed(seed)` runs before the model is built, so the seed also fixes the initialisation and the dropout masks
+- Rationale: METHODS 1 and 5.5 fix the seeds, "a seeded `torch.Generator` for batch order" and batch 4,096, but not the last batch or how the generator is drawn. Keeping the last batch trains on every row once per epoch; one generator drawn in sequence makes every epoch's order a function of the seed alone
+- Alternatives: dropping the last partial batch (leaves out up to 4,095 rows per epoch, a different set each time)
+
+## D039 Threads, the prediction batch and the pilot
+- Date: 2026-12-05, before any fit on real rows
+- Decision: every fit sets `torch.set_num_threads(4)` and `torch.set_num_interop_threads(1)`, with the OMP, MKL and OpenBLAS thread variables at 4 before torch loads; predictions run in eval mode in batches of 16,384 rows. The pilot, a timed run of one configuration before the search, is not a trial and writes no trial record
+- Rationale: METHODS 1 fixes 4 threads for every torch fit and prediction; one inter-op thread fixes the size of torch's second thread pool, which runs only work forked in parallel, so the thread count of every fit is set in full. The OMP, MKL and OpenBLAS libraries read their thread variables when they load, hence before torch loads; with eval mode, which turns dropout off, this keeps a fit's predictions the same from one run to the next, as the test of METHODS 1 requires before the search. PREREGISTRATION S8 names smaller prediction batches as the remedy for a step over its memory limit, so the batch is fixed in advance. Trials are the 10 drawn configurations per network at seed 0 (METHODS 6); a timing run is none of them
+- Alternatives: torch's default inter-op pool (a second source of thread scheduling); predicting all 1,697,400 validation rows at once (a larger peak than any training step)
+
+## D040 Percentile positions of the main bootstrap
+- Date: 2026-12-05
+- Decision: the 95% and 90% percentile intervals of the campaign bootstrap take D028's index rule: of B sorted replicate values, those at positions `int(α/2 B)` and `int((1 - α/2) B)` counted from 0, which are 50 and 1950 for the 95% interval and 100 and 1900 for the 90% interval at B = 2,000
+- Rationale: METHODS 12 names 95% and 90% percentile intervals without a rule for their positions; the anchor's intervals follow D028, so both bootstraps share one rule
+- Alternatives: numpy's interpolated percentiles (a second rule beside D028's)
+
+## D041 One form of a utility contrast for every replicate
+- Date: 2026-12-05
+- Decision: the point value of `U(second)` decides whether a utility contrast is relative, `U(first) / U(second) - 1` (when it is positive), or absolute, `U(first) - U(second)`; that form is used in every replicate, and the number of replicates in which `U(second) <= 0` is reported with the contrast
+- Rationale: PREREGISTRATION 5 chooses the form by `U(second) > 0` and puts the interval, p-value and MDD on the contrast's own scale; a form chosen per replicate would mix two scales in one set of replicates. The count shows how often the reference falls to 0 or below under resampling, where a relative value changes meaning
+- Alternatives: the form per replicate (two scales in one interval); leaving out replicates with `U(second) <= 0` (conditions the bootstrap on its outcome)
+
+## D042 A seed value of 0 fails the seed rule
+- Date: 2026-12-05
+- Decision: the seed rule holds when the five values at seeds 0 to 4 are all positive or all negative; a value of exactly 0 at any seed, seed 0 included, fails it
+- Rationale: PREREGISTRATION 5 asks that all five values "have the sign of the seed-0 value"; 0 has neither sign, and "higher" and "lower" need `D > 0` or `D < 0`
+- Alternatives: counting 0 as agreeing with either sign (a seed with no difference would support a direction)
+
+## D043 Equal-count bins of the calibration error
+- Date: 2026-12-05
+- Decision: the 20 equal-count bins of METHODS 7 are 20 contiguous parts of the rows sorted by `p` with a stable sort (equal values in row order), split by `np.array_split`, so the first `n mod 20` bins hold one row more; each bin's means are row-order sums over its rows divided by its rows
+- Rationale: METHODS 7 fixes 20 equal-count bins but not how `n` rows are split when 20 does not divide `n`, or where equal predictions at a bin edge go; a stable sort and `np.array_split` make the bins a function of the rows and their order alone
+- Alternatives: bins between quantiles of `p` (equal predictions fall into one bin, so the counts differ); equal-width bins (not METHODS 7)
+
+## D044 Campaign draws of the main bootstrap
+- Date: 2026-12-05
+- Decision: replicate `q` weights each row by its campaign's draw count from `anchor.campaign_draws`, `default_rng([20261203, 7, q]).integers(0, K, K)` over the K campaigns of the rows a statistic evaluates, in sorted order, the draw D028 fixed for the anchor's campaign intervals. Every statistic of one set of rows uses the same draws, so contrasts within it are paired
+- Rationale: METHODS 12 fixes the seed and the unit but not the draw; one function keeps the anchor's campaign intervals and the main bootstrap on the same draws. Drawing over the campaigns of the rows evaluated never draws a campaign without rows in the statistic
+- Alternatives: K, all campaigns of the file (a drawn campaign without rows in the statistic shrinks the replicate)
+
+## D045 Statistics under replicate weights
+- Date: 2026-12-05
+- Decision: with row weights `w`, 1 for a point value and the campaign draw counts in a replicate: log loss is `sum w_i l_i / sum w_i`, a row of weight 0 left out, so that an infinite loss on a row not drawn does not enter; the mean ratio is `(sum w p / sum w) / (sum w y / sum w)`; AUC is `sum_{i pos, j neg} w_i w_j ([p_i > p_j] + 0.5 [p_i = p_j]) / (W_pos W_neg)`. Sums of log loss and mean ratio are float64 in row order (METHODS 1); AUC adds the weights of each distinct prediction by `np.bincount` and runs over the predictions in ascending order, where with whole-number weights every sum is an integer or a half-integer, exact in float64
+- Rationale: METHODS 12 recomputes every statistic "with each campaign's draw count as the weight of its rows"; with whole-number weights each form equals the statistic on the rows repeated by their counts. In floating point `0 x inf` is NaN, so a row not drawn is left out explicitly
+- Alternatives: `0 x inf` as NaN (a replicate would have no log loss whenever an undrawn row has an infinite loss)
