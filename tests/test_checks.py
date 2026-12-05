@@ -279,6 +279,18 @@ def test_only_checks_and_the_read_module_name_the_test_file() -> None:
     assert naming <= {"checks.py", "reads.py"}
 
 
+def test_no_go_file_names_the_test_file() -> None:
+    root = SRC.parents[1]
+    go_files = [
+        p
+        for d in root.iterdir()
+        if d.is_dir() and not d.name.startswith(".")
+        for p in d.rglob("*.go")
+    ]
+    assert go_files
+    assert [p for p in go_files if TEST_FILE in p.read_text(encoding="utf-8")] == []
+
+
 @pytest.fixture
 def archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A synthetic archive, its counts record, and its size and SHA-256 in place of the

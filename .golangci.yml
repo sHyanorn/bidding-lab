@@ -1,0 +1,29 @@
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - errorlint
+    - gocritic
+    - misspell
+    - nolintlint
+    - unconvert
+  settings:
+    errcheck:
+      # Also report errors assigned to _; an ignored error needs a //nolint with its reason.
+      check-blank: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    # unconvert keeps conversions that round a product (fast-math off, its default): D051
+    # writes float64(x * y) so that the compiler cannot fuse a multiply and an add.
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/sHyanorn/bidding-lab
