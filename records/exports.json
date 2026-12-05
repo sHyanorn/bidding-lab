@@ -1,0 +1,1732 @@
+{
+  "finals_sha256": "3938ec6264270afb8c6bd97e9593caaf49ecb2d337bc66aa8201f61b8e5faf36",
+  "graphs": [
+    {
+      "model_file": "final-ctr-deepfm-37-seed0.pt",
+      "model_sha256": "3e44d8aa5a79806139d867eb48d6f5cf9137ef810c4eef74b7997ab022a74d70",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-ctr-deepfm-37-seed0.onnx",
+        "bytes": 2128129,
+        "sha256": "a2334634a696f5dfe60fe32a9261ea9dd73e4e93c7aec39a7ca84e5da8917cf7",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 4,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-ctr-deepfm-37-seed0.int8.onnx",
+        "bytes": 541335,
+        "sha256": "1774ecb8eed40eb2caacf7d33a8df03440da6d1c2a36b21048de5639fab81c9b",
+        "operators": {
+          "Add": 8,
+          "Cast": 4,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 4,
+          "Gather": 2,
+          "MatMulInteger": 4,
+          "Mul": 11,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-ctr-deepfm-37-seed1.pt",
+      "model_sha256": "841ec2928afeac623682db60671150473774841df61ff5b74e95658566e65761",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-ctr-deepfm-37-seed1.onnx",
+        "bytes": 2128129,
+        "sha256": "78eb6e2adc1371bd4ecaf7f2717576e6d215016684409e60ab5a5703792830ce",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 4,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-ctr-deepfm-37-seed1.int8.onnx",
+        "bytes": 541335,
+        "sha256": "f10ac7a637a7ef6c1a0dbfb659d5de84bfb5e4955d63eaabab36431e80a132ba",
+        "operators": {
+          "Add": 8,
+          "Cast": 4,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 4,
+          "Gather": 2,
+          "MatMulInteger": 4,
+          "Mul": 11,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-ctr-deepfm-37-seed2.pt",
+      "model_sha256": "79d0d150491f8f5bec4bb828c7aed8254877999982db55e50ba306e088ad0ff3",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-ctr-deepfm-37-seed2.onnx",
+        "bytes": 2128129,
+        "sha256": "51f6a8998f1bc8c60e5ce5e6b51b1bfabf082f655a4373a2ffdb7438a682059b",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 4,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-ctr-deepfm-37-seed2.int8.onnx",
+        "bytes": 541334,
+        "sha256": "8467d8e51a5b15eb754aa8aa8ca51ad54682d12f890add96a68ac2b647900096",
+        "operators": {
+          "Add": 8,
+          "Cast": 4,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 4,
+          "Gather": 2,
+          "MatMulInteger": 4,
+          "Mul": 11,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-ctr-deepfm-37-seed3.pt",
+      "model_sha256": "13b57fdb257abf6174012363c28b4855bc961ed6edddf93d29ae6264d7b24ea7",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-ctr-deepfm-37-seed3.onnx",
+        "bytes": 2128129,
+        "sha256": "a0adac9ecc862b0f81ba070cfb29a6c38b7c35d998fc7d4954a15b8736e0fc11",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 4,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-ctr-deepfm-37-seed3.int8.onnx",
+        "bytes": 541334,
+        "sha256": "d41df4cf14ca44163aa8951364f5c0d952df4c429c588a64b8fe053844d7a0b9",
+        "operators": {
+          "Add": 8,
+          "Cast": 4,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 4,
+          "Gather": 2,
+          "MatMulInteger": 4,
+          "Mul": 11,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-ctr-deepfm-37-seed4.pt",
+      "model_sha256": "b6f7f7ac52e1d3093a10bf9a06b1de477d3f530edc0bfbdf82b73f844122d9a0",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-ctr-deepfm-37-seed4.onnx",
+        "bytes": 2128129,
+        "sha256": "dd0ed42686e1ace245851dfe1cf890b6e8b8ab19b0799ac449f5df6246997f90",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 4,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-ctr-deepfm-37-seed4.int8.onnx",
+        "bytes": 541335,
+        "sha256": "fbbcf55b86579e6ac2bc1a6af352d5d4c7bdc4988611805ffe416d7a5df27e64",
+        "operators": {
+          "Add": 8,
+          "Cast": 4,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 4,
+          "Gather": 2,
+          "MatMulInteger": 4,
+          "Mul": 11,
+          "ReduceSum": 4,
+          "Relu": 3,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-cvr-deepfm-64-seed0.pt",
+      "model_sha256": "4fab6cf007571e12016c13b35e5c4fd11ae3823c10dcab499806743c041ca081",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-cvr-deepfm-64-seed0.onnx",
+        "bytes": 1444960,
+        "sha256": "f976c5b621142410389902bd296f4896ba0ff78a23023dbeb6bfb6df67eac07c",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 3,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-cvr-deepfm-64-seed0.int8.onnx",
+        "bytes": 366497,
+        "sha256": "6ea59a8e62185bb0ec594daf14a8dd094730ea50665d69ede0d9aad6e7550ad2",
+        "operators": {
+          "Add": 7,
+          "Cast": 3,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 3,
+          "Gather": 2,
+          "MatMulInteger": 3,
+          "Mul": 9,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-cvr-deepfm-64-seed1.pt",
+      "model_sha256": "d4df99aeca91a3c5b545636e049938daae99c1f4991d70c00ad637bb170e8e6f",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-cvr-deepfm-64-seed1.onnx",
+        "bytes": 1444960,
+        "sha256": "b7ede500edfd359a3de31fcc3cc32aee712092083b2e61d8c2f98e16444bf85a",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 3,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-cvr-deepfm-64-seed1.int8.onnx",
+        "bytes": 366498,
+        "sha256": "7f5f9318af925b2144de375e7e09f8d7c4f620fea0df509d7554a5f859e82103",
+        "operators": {
+          "Add": 7,
+          "Cast": 3,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 3,
+          "Gather": 2,
+          "MatMulInteger": 3,
+          "Mul": 9,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-cvr-deepfm-64-seed2.pt",
+      "model_sha256": "310cec6d66da62c769a7493798bea9beccf6bc5f28a0c6031e247ee78185acca",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-cvr-deepfm-64-seed2.onnx",
+        "bytes": 1444960,
+        "sha256": "8f6af472571da789191e24f724b06774e90bb44db3dd404fa7f13cb00eebe69a",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 3,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-cvr-deepfm-64-seed2.int8.onnx",
+        "bytes": 366497,
+        "sha256": "16598ed05f92c88c4b064e0f35c5edebac8ac0ed81f4864d34c1a14e6b14b58f",
+        "operators": {
+          "Add": 7,
+          "Cast": 3,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 3,
+          "Gather": 2,
+          "MatMulInteger": 3,
+          "Mul": 9,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-cvr-deepfm-64-seed3.pt",
+      "model_sha256": "22b9d338845b78764e9ee3cabaf6e35827937c53aac1228dd1a071965eff0d25",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-cvr-deepfm-64-seed3.onnx",
+        "bytes": 1444960,
+        "sha256": "5802a13e046897c86a9685714a154c3f9b4ccca0e9a48337a5df624bf18b1552",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 3,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-cvr-deepfm-64-seed3.int8.onnx",
+        "bytes": 366497,
+        "sha256": "cf92e750b62a535ab06db714631b9213ccadb142248aa7d384b2f10a7a39bcfd",
+        "operators": {
+          "Add": 7,
+          "Cast": 3,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 3,
+          "Gather": 2,
+          "MatMulInteger": 3,
+          "Mul": 9,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-cvr-deepfm-64-seed4.pt",
+      "model_sha256": "6cc84b14b85c91683bf1569b719f4a70659f2ae7f53efc839f84ecac3f3e8f10",
+      "kind": "deepfm",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "final-cvr-deepfm-64-seed4.onnx",
+        "bytes": 1444960,
+        "sha256": "eed35fb517837551bdf48c92b29c8becb336f0176c72e429ec33a7921ba70630",
+        "operators": {
+          "Add": 4,
+          "Gather": 2,
+          "Gemm": 3,
+          "Mul": 3,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-cvr-deepfm-64-seed4.int8.onnx",
+        "bytes": 366497,
+        "sha256": "5b91ecee36ed4037fee6c19ae9406633c45d249d1281e6057c276000837c3ec5",
+        "operators": {
+          "Add": 7,
+          "Cast": 3,
+          "DequantizeLinear": 2,
+          "DynamicQuantizeLinear": 3,
+          "Gather": 2,
+          "MatMulInteger": 3,
+          "Mul": 9,
+          "ReduceSum": 4,
+          "Relu": 2,
+          "Reshape": 1,
+          "Sigmoid": 1,
+          "Squeeze": 1,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-esmm-38-seed0.pt",
+      "model_sha256": "dacbc3857e6a7a9649c76e5d77f7d59fe6e7a5d02325b48ddb8441262afe9246",
+      "kind": "esmm",
+      "outputs": [
+        "pctr",
+        "pcvr",
+        "pctcvr"
+      ],
+      "float32": {
+        "file": "final-esmm-38-seed0.onnx",
+        "bytes": 3634745,
+        "sha256": "ead26a109e684d224f2d546867000ddefd30f7766821d98346c71b355adff14e",
+        "operators": {
+          "Add": 7,
+          "Gather": 3,
+          "Gemm": 8,
+          "Mul": 4,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-esmm-38-seed0.int8.onnx",
+        "bytes": 926202,
+        "sha256": "a532928fbb82b4203944a7ab29ad15349d0ef7cb7a951b0b36413e338543cf42",
+        "operators": {
+          "Add": 15,
+          "Cast": 8,
+          "DequantizeLinear": 3,
+          "DynamicQuantizeLinear": 7,
+          "Gather": 3,
+          "MatMulInteger": 8,
+          "Mul": 20,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-esmm-38-seed1.pt",
+      "model_sha256": "aefe1d4523c3926cfe030e3ed5bb17215c0757ac801dd3eadeac1be9ec9fc851",
+      "kind": "esmm",
+      "outputs": [
+        "pctr",
+        "pcvr",
+        "pctcvr"
+      ],
+      "float32": {
+        "file": "final-esmm-38-seed1.onnx",
+        "bytes": 3634745,
+        "sha256": "0003632683ad8c802ae3ee155294cb0f41e312a77c9cfd154bc68e69b62645d6",
+        "operators": {
+          "Add": 7,
+          "Gather": 3,
+          "Gemm": 8,
+          "Mul": 4,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-esmm-38-seed1.int8.onnx",
+        "bytes": 926202,
+        "sha256": "a13b66ac27748075dcd0b7bddca9cbebdf8fb210032f15b9ab1edf5d771b98bc",
+        "operators": {
+          "Add": 15,
+          "Cast": 8,
+          "DequantizeLinear": 3,
+          "DynamicQuantizeLinear": 7,
+          "Gather": 3,
+          "MatMulInteger": 8,
+          "Mul": 20,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-esmm-38-seed2.pt",
+      "model_sha256": "9d74e309ab2a3b29512fa1d77731c4a0195decde4ea23129c1033264f4a9bfcb",
+      "kind": "esmm",
+      "outputs": [
+        "pctr",
+        "pcvr",
+        "pctcvr"
+      ],
+      "float32": {
+        "file": "final-esmm-38-seed2.onnx",
+        "bytes": 3634745,
+        "sha256": "f84bb0c63308f9df9d188b083f11e3981aa42a598a47ef194e39782d22205de2",
+        "operators": {
+          "Add": 7,
+          "Gather": 3,
+          "Gemm": 8,
+          "Mul": 4,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-esmm-38-seed2.int8.onnx",
+        "bytes": 926201,
+        "sha256": "aa9615b8d00f06ef71e0cd3e06be06584183afef364f39e55d919c38c5fc8dd4",
+        "operators": {
+          "Add": 15,
+          "Cast": 8,
+          "DequantizeLinear": 3,
+          "DynamicQuantizeLinear": 7,
+          "Gather": 3,
+          "MatMulInteger": 8,
+          "Mul": 20,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-esmm-38-seed3.pt",
+      "model_sha256": "bab348d470c25416c84d4e27e34fa7b776b594dcc03c2c1afe46a70f2d0d8064",
+      "kind": "esmm",
+      "outputs": [
+        "pctr",
+        "pcvr",
+        "pctcvr"
+      ],
+      "float32": {
+        "file": "final-esmm-38-seed3.onnx",
+        "bytes": 3634745,
+        "sha256": "a36e58003fd9e08e73c71b10088fed38bbe3332b94d04da14d307302e6985d31",
+        "operators": {
+          "Add": 7,
+          "Gather": 3,
+          "Gemm": 8,
+          "Mul": 4,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-esmm-38-seed3.int8.onnx",
+        "bytes": 926201,
+        "sha256": "fda1a8851bcdda75d2fe54da252dd5fee079fd2758e0d5c116f347b3fa6b2b42",
+        "operators": {
+          "Add": 15,
+          "Cast": 8,
+          "DequantizeLinear": 3,
+          "DynamicQuantizeLinear": 7,
+          "Gather": 3,
+          "MatMulInteger": 8,
+          "Mul": 20,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "final-esmm-38-seed4.pt",
+      "model_sha256": "b2d584c1b8ac5c0a59fb37543056f6e5d151e25495616ef413886e9f9cf8d3a3",
+      "kind": "esmm",
+      "outputs": [
+        "pctr",
+        "pcvr",
+        "pctcvr"
+      ],
+      "float32": {
+        "file": "final-esmm-38-seed4.onnx",
+        "bytes": 3634745,
+        "sha256": "eefc544720b84a76c8987c5a895cb184716531499fe199eab5bcd59fa920e215",
+        "operators": {
+          "Add": 7,
+          "Gather": 3,
+          "Gemm": 8,
+          "Mul": 4,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      },
+      "int8": {
+        "file": "final-esmm-38-seed4.int8.onnx",
+        "bytes": 926202,
+        "sha256": "49c854ffab610cf3833f375b84bb3cb88dda294d68c9c6017040053e5c1a166b",
+        "operators": {
+          "Add": 15,
+          "Cast": 8,
+          "DequantizeLinear": 3,
+          "DynamicQuantizeLinear": 7,
+          "Gather": 3,
+          "MatMulInteger": 8,
+          "Mul": 20,
+          "ReduceSum": 5,
+          "Relu": 6,
+          "Reshape": 1,
+          "Sigmoid": 2,
+          "Squeeze": 2,
+          "Sub": 1
+        }
+      }
+    },
+    {
+      "model_file": "trial-lr-1.pt",
+      "model_sha256": "5f1e6024383aa79d69bb1aa90f19f142783a398b030401a2dccd5c254a76076e",
+      "kind": "lr",
+      "outputs": [
+        "p"
+      ],
+      "float32": {
+        "file": "trial-lr-1.onnx",
+        "bytes": 155918,
+        "sha256": "5b3e4eb67129467008b4aaa5ec6e441ceb67c7185f1ee6918b7bcaf9eb6e5cd4",
+        "operators": {
+          "Add": 2,
+          "Cast": 1,
+          "GatherND": 1,
+          "ReduceSum": 1,
+          "Sigmoid": 1,
+          "Unsqueeze": 1
+        }
+      },
+      "int8": {
+        "file": "trial-lr-1.int8.onnx",
+        "bytes": 155954,
+        "sha256": "ac52adfa600f982e7f05661dda4bc474a55d67524954281a6856215797f6469c",
+        "operators": {
+          "Add": 2,
+          "Cast": 1,
+          "GatherND": 1,
+          "ReduceSum": 1,
+          "Sigmoid": 1,
+          "Unsqueeze": 1
+        }
+      }
+    }
+  ],
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "torch": "2.15.0",
+    "onnx": "1.23.2",
+    "onnxscript": "0.7.2",
+    "onnxruntime": "1.31.1"
+  },
+  "commit": "f6413d4be34e364c41f4098a2c3e5072ad66755e",
+  "utc": "2026-12-05T18:15:27Z",
+  "agreement": {
+    "rows_table": "1fbd6406c9c16f9b3cf6fae10ec212f592f1b129d4a95a184628de6393d9fa12",
+    "rows": 1697400,
+    "tolerance": 1e-05,
+    "passed": true,
+    "graphs": [
+      {
+        "model_file": "final-ctr-deepfm-37-seed0.pt",
+        "predictions_sha256": "9ec48443a5d56297a08b5a98dc417d2659a2eca4dd314fd2f9d505fc51f4f22d",
+        "scores_sha256": {
+          "float32": "fb3718e9ba81157a0f4557cddcd07675ee9c2ad83c808756f2d4b05d70f4294a",
+          "int8": "0377792b74cca240b2c6d1dbee14a3d65424d44eedc3379b1bafc86ae38fd898"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.033521413803100586
+          }
+        }
+      },
+      {
+        "model_file": "final-ctr-deepfm-37-seed1.pt",
+        "predictions_sha256": "8e1c572908f9e2665f74df82c1a5c8bad75195249c492458c39778d33214b15d",
+        "scores_sha256": {
+          "float32": "e8cf47d20a21bc3c695ddaecb2cb76035f565cca0124a01f479337026c4f7a08",
+          "int8": "6932804953f3c9d75a4829b0277c14683a3c751e0a0f51f5fefe4a1d25833c91"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.021231234073638916
+          }
+        }
+      },
+      {
+        "model_file": "final-ctr-deepfm-37-seed2.pt",
+        "predictions_sha256": "cb5814e664c8a3d81888f33a2e19bf79c80695d35397a46fe6a2880bde88190f",
+        "scores_sha256": {
+          "float32": "da535f3f7ad541836b3df10a5f72d765f9e2bc1aef7fd81d8ede826518d7fc42",
+          "int8": "c2b6d361d49464e4150d6c05e39e830d7a827d7546e8b884851be2504d10902e"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.027660012245178223
+          }
+        }
+      },
+      {
+        "model_file": "final-ctr-deepfm-37-seed3.pt",
+        "predictions_sha256": "6d8f168df38db93a6a646c4999b84b92eb17300d94781f9caa2e6f469dd100e8",
+        "scores_sha256": {
+          "float32": "278b6553c201a30ca91bb8924d60605c2d4ed2b9889babdfb3a930b61a5f94fc",
+          "int8": "6fdc3cd1b441100d8a181cda0033e847b2618c45ac2406b652d69484aef3c407"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.018209725618362427
+          }
+        }
+      },
+      {
+        "model_file": "final-ctr-deepfm-37-seed4.pt",
+        "predictions_sha256": "be59f49690c0d6e8c2f84a25b92a9eaad749b05988b8680887ee164c939c46c5",
+        "scores_sha256": {
+          "float32": "2446c67add1cf4c84262d4e8f4ca72c6390facd3a01348b6ed8824e11d3e0975",
+          "int8": "f253de483dcca5f0e54c4597463231311845c6b1962bd9f50bd45501e8669071"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.02527347207069397
+          }
+        }
+      },
+      {
+        "model_file": "final-cvr-deepfm-64-seed0.pt",
+        "predictions_sha256": "24a81e40b9b61df48b2c9daebaf7d41b809b0780732bf984b1bdd1bd821494f5",
+        "scores_sha256": {
+          "float32": "0bc45bd73a1b91a3a011a20fe7b943edff8eb48f49a9733323b294f5e90684e0",
+          "int8": "0acbfda888ea39ea3a3ca8f616c0404f3a48810c37b3fcc318048f4c1e8ddc72"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.2293457984924316e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.010671436786651611
+          }
+        }
+      },
+      {
+        "model_file": "final-cvr-deepfm-64-seed1.pt",
+        "predictions_sha256": "ec8fe44d28f27d9dad6980a2da16e5484d250b3cddfaaba300adbed4c8e0abbd",
+        "scores_sha256": {
+          "float32": "b83d4e49ba03421cb67e0ef56979206d9ccb93507e13b86c08b548e55a98208b",
+          "int8": "ef999d0b4ba9e3974a9b091bbdfc7ea08d098988bd77e74df53962721c8cd6c0"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.014420241117477417
+          }
+        }
+      },
+      {
+        "model_file": "final-cvr-deepfm-64-seed2.pt",
+        "predictions_sha256": "3a9d6e7379fa081dda9f8d50e7823e1c050d07f9f65dce76c4c6b65a34848414",
+        "scores_sha256": {
+          "float32": "38d35cc4cd9f620e992430860081b3c2303709968610baa147478858a56ad8dd",
+          "int8": "0396e9aa66ef2c0586b8a77681e1b1ff277ca78994e7387e64be41780cbc20d7"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.4901161193847656e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.01081421971321106
+          }
+        }
+      },
+      {
+        "model_file": "final-cvr-deepfm-64-seed3.pt",
+        "predictions_sha256": "c9c9fe9fa9098813d00e88b912092c201c8a5aa3f89f8f03a73ec6f42b5a8e9c",
+        "scores_sha256": {
+          "float32": "e6758b5d8c1ed29cb5e396071b9591b3e372281d0a8c888ee80d82bd8d8027b3",
+          "int8": "bb858a1d86ba22ab3776657eec4540ba89264ca8b0a510a945733f11db13ed4b"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 2.086162567138672e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.03137004375457764
+          }
+        }
+      },
+      {
+        "model_file": "final-cvr-deepfm-64-seed4.pt",
+        "predictions_sha256": "10f34635e55c8c03fede2ad68022d395cf235abde623f38a2ce0994eda82099e",
+        "scores_sha256": {
+          "float32": "1974fe8982c1f1af9e31e3de7518070b79c3b28439b86d7c1033685ec8625699",
+          "int8": "b0a6a2d4d0ef3241747758fe30e81f5e9688184ea105e1e0afbddb096809e4dd"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.010005921125411987
+          }
+        }
+      },
+      {
+        "model_file": "final-esmm-38-seed0.pt",
+        "predictions_sha256": "ab206dde8d16ded516154d5766da3a6d96d895cc221df8631b30e17219af70fb",
+        "scores_sha256": {
+          "float32": "b3f6096272a3ad6081fef83d033bd54745a21f48efc0f449ae728e57dff06645",
+          "int8": "4e07b5a012eae2ba36cc0376927843b198f0b1327f8748cd4829c7711b11da69"
+        },
+        "torch_float32": {
+          "pctr": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pcvr": {
+            "largest_difference": 1.445587258785963e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pctcvr": {
+            "largest_difference": 1.043081283569336e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "pctr": {
+            "largest_difference": 0.02523118257522583
+          },
+          "pcvr": {
+            "largest_difference": 0.013590842485427856
+          },
+          "pctcvr": {
+            "largest_difference": 0.009510010480880737
+          }
+        }
+      },
+      {
+        "model_file": "final-esmm-38-seed1.pt",
+        "predictions_sha256": "6eb04e0fd735aaf01e664bb0516fc59eadaad5952b2c79f3cb0d484a7b7f9c6f",
+        "scores_sha256": {
+          "float32": "f785f49fa70bf7a9591c77500bd457d95c95381bbcb4d8c4ea317c590ce71f97",
+          "int8": "f6ee6f48601fd806ca9a91bbd4f52afe37c6360bac25eec22c3bbf39e16a5fe6"
+        },
+        "torch_float32": {
+          "pctr": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pcvr": {
+            "largest_difference": 1.341104507446289e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pctcvr": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "pctr": {
+            "largest_difference": 0.022999346256256104
+          },
+          "pcvr": {
+            "largest_difference": 0.01364240050315857
+          },
+          "pctcvr": {
+            "largest_difference": 0.01072642207145691
+          }
+        }
+      },
+      {
+        "model_file": "final-esmm-38-seed2.pt",
+        "predictions_sha256": "b0cdd4ef4211e6fc8cd6c0923d5c07e48dc0b0756707fe2fab30564cc77bbbc1",
+        "scores_sha256": {
+          "float32": "3c83a87b9a86160a1ae04c7d7f9319088264331b8a8041adf8efaa869c560b61",
+          "int8": "f0c11bae109b8bc626e68f2a63626a64ddbfda5200ad8fa2c8c9131f32e84e81"
+        },
+        "torch_float32": {
+          "pctr": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pcvr": {
+            "largest_difference": 1.341104507446289e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pctcvr": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "pctr": {
+            "largest_difference": 0.03236973285675049
+          },
+          "pcvr": {
+            "largest_difference": 0.012900561094284058
+          },
+          "pctcvr": {
+            "largest_difference": 0.009594559669494629
+          }
+        }
+      },
+      {
+        "model_file": "final-esmm-38-seed3.pt",
+        "predictions_sha256": "18ad70c00ee98430f78e67000621837bdc6cfd85543ff349f56ceead1ce59064",
+        "scores_sha256": {
+          "float32": "5347b54dcf68d04de3ef50651dc95121734e7957b6e30a48526456090ac455b9",
+          "int8": "2193116409d88605a4adafca89a96c92af8468427408635c6f20a55e196b2417"
+        },
+        "torch_float32": {
+          "pctr": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pcvr": {
+            "largest_difference": 1.6391277313232422e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pctcvr": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "pctr": {
+            "largest_difference": 0.025083035230636597
+          },
+          "pcvr": {
+            "largest_difference": 0.01566368341445923
+          },
+          "pctcvr": {
+            "largest_difference": 0.016143053770065308
+          }
+        }
+      },
+      {
+        "model_file": "final-esmm-38-seed4.pt",
+        "predictions_sha256": "52f0acbdd9b2b1b644b23959b4f53aa66560ac586008f5f5930748e0371cfdca",
+        "scores_sha256": {
+          "float32": "359a05ba286338a6fcde7af9a9af1efe6d9ab2391b1f094b85d9b0897dde3578",
+          "int8": "c7eeaddce7807acf952fc4e8c6623e01ee2ebd4bc1217c6122345233e0b06597"
+        },
+        "torch_float32": {
+          "pctr": {
+            "largest_difference": 1.7881393432617188e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pcvr": {
+            "largest_difference": 1.341104507446289e-07,
+            "rows_above": 0,
+            "passed": true
+          },
+          "pctcvr": {
+            "largest_difference": 1.1920928955078125e-07,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "pctr": {
+            "largest_difference": 0.035065650939941406
+          },
+          "pcvr": {
+            "largest_difference": 0.017159730195999146
+          },
+          "pctcvr": {
+            "largest_difference": 0.008957833051681519
+          }
+        }
+      },
+      {
+        "model_file": "trial-lr-1.pt",
+        "predictions_sha256": "59c1e5f4f77ba628f4a0ef8b8c738bb9b53f964a67d02758db83c2e228e7ee74",
+        "scores_sha256": {
+          "float32": "065128b4160fb0f45c7b416f397c6b8518f4d4ed5ae69ae2420e0cff4cfe2e87",
+          "int8": "20544b5d561b5ac9287924e2c19dec9d7e7a599f6cf3e724e80dd6c1b40c333c"
+        },
+        "torch_float32": {
+          "p": {
+            "largest_difference": 0.0,
+            "rows_above": 0,
+            "passed": true
+          }
+        },
+        "int8_float32": {
+          "p": {
+            "largest_difference": 0.0
+          }
+        }
+      }
+    ],
+    "versions": {
+      "python": "3.14.10",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.9.1",
+      "pyarrow": "26.0.1",
+      "torch": "2.15.0",
+      "onnx": "1.23.2",
+      "onnxscript": "0.7.2",
+      "onnxruntime": "1.31.1"
+    },
+    "commit": "f6413d4be34e364c41f4098a2c3e5072ad66755e",
+    "utc": "2026-12-05T18:25:08Z"
+  },
+  "go_python": {
+    "rows_table": "1fbd6406c9c16f9b3cf6fae10ec212f592f1b129d4a95a184628de6393d9fa12",
+    "rows": 1697400,
+    "equal": true,
+    "graphs": [
+      {
+        "file": "final-ctr-deepfm-37-seed0.onnx",
+        "scores_sha256": {
+          "python": "fb3718e9ba81157a0f4557cddcd07675ee9c2ad83c808756f2d4b05d70f4294a",
+          "go": "74e4ba22f97bbc94010f87f9e8550fc544a7a34be0e353ab0511364042c0d8a4"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed0.int8.onnx",
+        "scores_sha256": {
+          "python": "0377792b74cca240b2c6d1dbee14a3d65424d44eedc3379b1bafc86ae38fd898",
+          "go": "fbcb529616b2d384f9faca2035c3507f9332ac96f9149f15f98e151001070361"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed1.onnx",
+        "scores_sha256": {
+          "python": "e8cf47d20a21bc3c695ddaecb2cb76035f565cca0124a01f479337026c4f7a08",
+          "go": "399b09b0223adef5723597fb486e7d8f30af5f2962ab61b2b8ac9c7b1306b911"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed1.int8.onnx",
+        "scores_sha256": {
+          "python": "6932804953f3c9d75a4829b0277c14683a3c751e0a0f51f5fefe4a1d25833c91",
+          "go": "e6a85e075a99dc9f28510885e47c3d3ac078dacda0b966ad35d44ab32cb1c1c5"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed2.onnx",
+        "scores_sha256": {
+          "python": "da535f3f7ad541836b3df10a5f72d765f9e2bc1aef7fd81d8ede826518d7fc42",
+          "go": "962096040e55cd51539ecf0d4c87747cb86b716c9ff5b94739afb70a74ef0f26"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed2.int8.onnx",
+        "scores_sha256": {
+          "python": "c2b6d361d49464e4150d6c05e39e830d7a827d7546e8b884851be2504d10902e",
+          "go": "759761e11a3a42ec51722abcd715df9a0b1f3cf37c26705d93f227455980cf09"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed3.onnx",
+        "scores_sha256": {
+          "python": "278b6553c201a30ca91bb8924d60605c2d4ed2b9889babdfb3a930b61a5f94fc",
+          "go": "47b62585b2ce0f488cb622753c82c8ebebbb480fcaba65df3c3a2d4aaf844c31"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed3.int8.onnx",
+        "scores_sha256": {
+          "python": "6fdc3cd1b441100d8a181cda0033e847b2618c45ac2406b652d69484aef3c407",
+          "go": "87f6209a5dd69f1593d5a8e677223cbcf3cda78b20ff3c94ebcd1cd71769f2ef"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed4.onnx",
+        "scores_sha256": {
+          "python": "2446c67add1cf4c84262d4e8f4ca72c6390facd3a01348b6ed8824e11d3e0975",
+          "go": "a84897d3fa93bee84dc3f67ffaf37cddb7fa70d13fbd11a93eeacf6d253ca26a"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-ctr-deepfm-37-seed4.int8.onnx",
+        "scores_sha256": {
+          "python": "f253de483dcca5f0e54c4597463231311845c6b1962bd9f50bd45501e8669071",
+          "go": "93e3146bed30f46b3ef55398609f7a11da4abb638046f138657d64193d4e1be6"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed0.onnx",
+        "scores_sha256": {
+          "python": "0bc45bd73a1b91a3a011a20fe7b943edff8eb48f49a9733323b294f5e90684e0",
+          "go": "b9ebfa58be66ac65028aabe3d0a72a2811cd411ebd3330a00c536178bc80ff5c"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed0.int8.onnx",
+        "scores_sha256": {
+          "python": "0acbfda888ea39ea3a3ca8f616c0404f3a48810c37b3fcc318048f4c1e8ddc72",
+          "go": "d980ff3fb983931650dd2d442a504ecc77226bc6214daa182236fea686a12264"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed1.onnx",
+        "scores_sha256": {
+          "python": "b83d4e49ba03421cb67e0ef56979206d9ccb93507e13b86c08b548e55a98208b",
+          "go": "39aef51ae1c16f2ca0de614cc9f0c69bb17d3295ee7d2a305cbad5f0980e2d25"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed1.int8.onnx",
+        "scores_sha256": {
+          "python": "ef999d0b4ba9e3974a9b091bbdfc7ea08d098988bd77e74df53962721c8cd6c0",
+          "go": "34d343dcc5f3b614a2f5687a940d55edd49980ba5cb193c0bdf65dca465b4795"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed2.onnx",
+        "scores_sha256": {
+          "python": "38d35cc4cd9f620e992430860081b3c2303709968610baa147478858a56ad8dd",
+          "go": "2e8801f115940260a646b7fa2d5ed1c8d01b3d0632a126f8c76aed0f50167428"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed2.int8.onnx",
+        "scores_sha256": {
+          "python": "0396e9aa66ef2c0586b8a77681e1b1ff277ca78994e7387e64be41780cbc20d7",
+          "go": "04c2a00f98841d5a6db4eec2a72da2400be8c9378fb3837122620d3d330b5b99"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed3.onnx",
+        "scores_sha256": {
+          "python": "e6758b5d8c1ed29cb5e396071b9591b3e372281d0a8c888ee80d82bd8d8027b3",
+          "go": "714e09ad157bced4fa6b0dec9b94ff52f79bb26c112781f201345335c4602295"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed3.int8.onnx",
+        "scores_sha256": {
+          "python": "bb858a1d86ba22ab3776657eec4540ba89264ca8b0a510a945733f11db13ed4b",
+          "go": "b2c50b5a92129a2602c135f65f9b32d7a9371ed3dc04f0d604ffb47dbdf13f64"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed4.onnx",
+        "scores_sha256": {
+          "python": "1974fe8982c1f1af9e31e3de7518070b79c3b28439b86d7c1033685ec8625699",
+          "go": "0e40fc39aab14e65365964c415c6223b3d27981bfff6b858e6e98e37cc0aeb06"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-cvr-deepfm-64-seed4.int8.onnx",
+        "scores_sha256": {
+          "python": "b0a6a2d4d0ef3241747758fe30e81f5e9688184ea105e1e0afbddb096809e4dd",
+          "go": "bbb649de40a93c59572a0921a54c5e47b96511b9c3aed61205149aa644a95f06"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed0.onnx",
+        "scores_sha256": {
+          "python": "b3f6096272a3ad6081fef83d033bd54745a21f48efc0f449ae728e57dff06645",
+          "go": "953df70bd9ab1f7b8216a4d50a814752024fabc47a6e4c8f9cf00879339e6764"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed0.int8.onnx",
+        "scores_sha256": {
+          "python": "4e07b5a012eae2ba36cc0376927843b198f0b1327f8748cd4829c7711b11da69",
+          "go": "d25672bcb46dbf5d0943928249606a657b09fa810a07f7fba01bfabddc5c838b"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed1.onnx",
+        "scores_sha256": {
+          "python": "f785f49fa70bf7a9591c77500bd457d95c95381bbcb4d8c4ea317c590ce71f97",
+          "go": "f92529754f731d8b73a94eaa7cf08a656525cea77843fac28d13ced25782ad85"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed1.int8.onnx",
+        "scores_sha256": {
+          "python": "f6ee6f48601fd806ca9a91bbd4f52afe37c6360bac25eec22c3bbf39e16a5fe6",
+          "go": "193b8b64232f086cab4e11ba09dd9a270ac4c5110b6d8b6b2c3d685f7beb95a1"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed2.onnx",
+        "scores_sha256": {
+          "python": "3c83a87b9a86160a1ae04c7d7f9319088264331b8a8041adf8efaa869c560b61",
+          "go": "e6ea60071d61cfc77a8824b00534dfa980f42c8ecb1d675709732192532c616d"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed2.int8.onnx",
+        "scores_sha256": {
+          "python": "f0c11bae109b8bc626e68f2a63626a64ddbfda5200ad8fa2c8c9131f32e84e81",
+          "go": "f1b6d4a297cdc0db522f98ba7b0a90b1c186bf1cdda22910e66b1ae62c29660f"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed3.onnx",
+        "scores_sha256": {
+          "python": "5347b54dcf68d04de3ef50651dc95121734e7957b6e30a48526456090ac455b9",
+          "go": "f68cd1ae8c9302b241ad16eee6ae69ead46bf15d6fc043dbf799285794b33c54"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed3.int8.onnx",
+        "scores_sha256": {
+          "python": "2193116409d88605a4adafca89a96c92af8468427408635c6f20a55e196b2417",
+          "go": "53d0d24b92c1805363afbbb719fd7d6857bac91d37e90082f516cf0afd0e360a"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed4.onnx",
+        "scores_sha256": {
+          "python": "359a05ba286338a6fcde7af9a9af1efe6d9ab2391b1f094b85d9b0897dde3578",
+          "go": "1ba7c0bfbaae266ad25e05b82a6e9aa781c08d1b10919613e1ef0a126f228934"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "final-esmm-38-seed4.int8.onnx",
+        "scores_sha256": {
+          "python": "c7eeaddce7807acf952fc4e8c6623e01ee2ebd4bc1217c6122345233e0b06597",
+          "go": "a56938b22a66801c0eec8b71367be0f48494cafd5aa4fe254fe1adc629dfa418"
+        },
+        "outputs": {
+          "pctr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          },
+          "pctcvr": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "trial-lr-1.onnx",
+        "scores_sha256": {
+          "python": "065128b4160fb0f45c7b416f397c6b8518f4d4ed5ae69ae2420e0cff4cfe2e87",
+          "go": "282f923c7594eaf34a1399109ead93a14c7c00411b380f0d4f0df97c78b11aee"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      },
+      {
+        "file": "trial-lr-1.int8.onnx",
+        "scores_sha256": {
+          "python": "20544b5d561b5ac9287924e2c19dec9d7e7a599f6cf3e724e80dd6c1b40c333c",
+          "go": "e5af6177749fd6f31879d3af6a37369aed5339c8bc05da463885be7730200bb8"
+        },
+        "outputs": {
+          "p": {
+            "equal": true,
+            "rows_differ": 0,
+            "largest_difference": 0.0
+          }
+        }
+      }
+    ],
+    "go_versions": {
+      "go": "go1.27.4",
+      "library_sha256": "fc44112fbe06d7d689c57e11d3862031f64711007e4ee020f8eed5185fd2c1d3",
+      "onnxruntime": "1.31.1",
+      "onnxruntime_go": "v1.38.0"
+    },
+    "versions": {
+      "python": "3.14.10",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.9.1",
+      "pyarrow": "26.0.1",
+      "torch": "2.15.0",
+      "onnx": "1.23.2",
+      "onnxscript": "0.7.2",
+      "onnxruntime": "1.31.1"
+    },
+    "commit": "f6413d4be34e364c41f4098a2c3e5072ad66755e",
+    "utc": "2026-12-05T18:32:32Z"
+  }
+}
