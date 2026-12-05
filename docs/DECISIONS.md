@@ -133,3 +133,9 @@ Format: ID, date, decision, rationale, alternatives. Append new decisions at the
 - Decision: each stop condition of PREREGISTRATION 11 states what follows from it: the study ends, a set of labels is dropped, rows are left out and counted, or a check is rerun after a fix that changes no registered setting
 - Rationale: a stop resolved by a choice made after seeing the data leaves that choice open to the data; fixing the consequence in advance removes it
 - Alternatives: stopping until a later amendment decides (open to the result)
+
+## D023 What S5a counts as missing; the share S5c compares with 6%
+- Date: 2026-12-05
+- Decision: a value is missing when its field is empty or one of pyarrow's default null strings (the list is recorded in `records/checks.json`), or when a float column (`cost`, `cpo`, `time_since_last_click`) parses to NaN; a row with a missing value in any of the 21 used columns is removed (S5a) and counted once per such column. S5c's share is the rows with `cpo <= 0` over all rows kept after S5a, on every day of the file (0 to 30); the shares on days 0 to 28 and 22 to 28 are reported beside it
+- Rationale: PREREGISTRATION 11 applies S5 "at R2, on all rows", and R2 reads all rows (PREREGISTRATION 4); S5a removes rows "from every step", so S5c counts the rows that remain. pyarrow's null strings are what the reader already treats as missing in a numeric column; with a shorter list a field such as `NA` would stop the read as a conversion error. A NaN price or value gives no utility, so it is missing like an empty field
+- Alternatives: empty fields only (`NA` or `NaN` stops the read); the share over days 0 to 28 (the days the study uses, but S5 is on all rows); the share over rows before S5a (counts rows that no step uses)
