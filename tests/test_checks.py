@@ -148,13 +148,23 @@ def test_s5c_over_6_percent_ends_the_study_and_leaves_no_file(tmp_path: Path) ->
 def test_negative_costs_are_counted_and_kept(tmp_path: Path) -> None:
     costs = [-0.5, -0.001, -0.0005, 0.0, 0.2]
     rows: list[Row] = [row(i, cost=c) for i, c in enumerate(costs)]
-    rows.append(row(10, cpo="inf"))
+    rows += [row(10, cpo="inf"), row(29 * DAY, cost=-0.002), row(29 * DAY, cost=-0.0001)]
     record = run(tmp_path, rows)
-    assert record["s5c"]["cost_below_0"] == 3
-    # 1000 c + 1 <= 0: the Gamma shape of the finite-β utility has no value.
-    assert record["s5c"]["cost_gamma_shape_not_positive"] == 2
+    assert record["cost_below_0"] == {"all_days": 5, "days_0_to_28": 3}
+    # cost <= -0.001: the Gamma shape 1000 c + 1 of the finite-β utility is 0 or less.
+    assert record["cost_at_or_below_minus_0.001"] == {"all_days": 3, "days_0_to_28": 2}
     assert record["infinite_values_by_column"] == {"cost": 0, "cpo": 1, "time_since_last_click": 0}
     assert read(tmp_path, DEV_FILE)["cost"] == [*costs, 0.0]
+
+
+def test_negative_cpo_is_counted_apart_from_s5c(tmp_path: Path) -> None:
+    cpos = [-2.0, -1e-9, 0.0, 3.0]
+    rows: list[Row] = [row(i, cpo=c) for i, c in enumerate(cpos)]
+    rows += [row(29 * DAY, cpo=-1.0)] + [row(100 + i) for i in range(80)]
+    record = run(tmp_path, rows)
+    assert record["cpo_below_0"] == {"all_days": 3, "days_0_to_28": 2}
+    assert record["s5c"]["cpo_at_or_below_0"]["all_days"]["rows"] == 4
+    assert read(tmp_path, DEV_FILE)["cpo"][:4] == cpos
 
 
 def test_lc_without_click_is_counted(tmp_path: Path) -> None:

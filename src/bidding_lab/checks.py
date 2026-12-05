@@ -40,7 +40,10 @@ LAST_DEV_DAY = 21
 LAST_TEST_DAY = 28
 LAMBDA_DAYS = range(1, 21)  # METHODS 5.1
 S5C_PERCENT = 6
-BETA = 1000.0  # the finite β of METHODS 8; its Gamma shape β c + 1 must be positive
+# The finite β of METHODS 8. Its Gamma shape β c + 1 is 0 or less when cost <= -1 / β, and
+# the expected utility then has no value.
+BETA = 1000.0
+COST_FLOOR = -1 / BETA
 
 N_DAYS = MAX_DAY + 1
 # Per-day counts, in the order of the record's day table.
@@ -49,8 +52,9 @@ DAY_COUNTS = (
     "removed_s5a",
     "written",
     "cpo_at_or_below_0",
+    "cpo_below_0",
     "cost_below_0",
-    "cost_gamma_shape_not_positive",
+    "cost_at_or_below_minus_0.001",
     "lc_without_click",
     "lambda_rows",
     "lambda_delay_not_positive",
@@ -118,8 +122,10 @@ class _Pass:
         masks: dict[str, BoolArray | None] = {
             "rows": None,
             "cpo_at_or_below_0": cpo <= 0,
+            # A negative bid makes the notebook's expected utility NaN.
+            "cpo_below_0": cpo < 0,
             "cost_below_0": cost < 0,
-            "cost_gamma_shape_not_positive": BETA * cost + 1 <= 0,
+            "cost_at_or_below_minus_0.001": cost <= COST_FLOOR,
             "lc_without_click": (lc == 1) & (c["click"] == 0),
             "lambda_rows": is_lambda_row,
             "lambda_delay_not_positive": not_positive,
@@ -254,6 +260,7 @@ def run_checks(
             }
     last_day = int(np.flatnonzero(days["rows"]).max()) if days["rows"].any() else -1
     test_days = range(LAST_DEV_DAY + 1, LAST_TEST_DAY + 1)
+    study_days = range(0, LAST_TEST_DAY + 1)
     return {
         "file": archive.name,
         "sha256": sha256,
@@ -279,11 +286,16 @@ def run_checks(
             "limit_percent": S5C_PERCENT,
             "cpo_at_or_below_0": {
                 "all_days": _share(s5c_rows, s5c_of),
-                "days_0_to_28": _share(_sum(cpo_le0, range(0, 29)), _sum(kept, range(0, 29))),
+                "days_0_to_28": _share(_sum(cpo_le0, study_days), _sum(kept, study_days)),
                 "days_22_to_28": _share(_sum(cpo_le0, test_days), _sum(kept, test_days)),
             },
-            "cost_below_0": _sum(days["cost_below_0"], all_days),
-            "cost_gamma_shape_not_positive": _sum(days["cost_gamma_shape_not_positive"], all_days),
+        },
+        **{
+            name: {
+                "all_days": _sum(days[name], all_days),
+                "days_0_to_28": _sum(days[name], study_days),
+            }
+            for name in ("cpo_below_0", "cost_below_0", "cost_at_or_below_minus_0.001")
         },
         "lc_without_click": {
             "all_days": _sum(days["lc_without_click"], all_days),
@@ -316,8 +328,9 @@ def summary(record: dict[str, Any]) -> list[str]:
         f"{s5b['days'][0]} to {s5b['days'][1]} with delay not positive, left out of the fit",
         f"S5c: {share['rows']:,} of {share['of']:,} rows with cpo <= 0 ({share['share']:.4%}); "
         + verdict,
-        f"Rows with cost < 0: {s5c['cost_below_0']:,}; with 1000 cost + 1 <= 0: "
-        f"{s5c['cost_gamma_shape_not_positive']:,}",
+        f"Rows with cpo < 0: {record['cpo_below_0']['all_days']:,}; with cost < 0: "
+        f"{record['cost_below_0']['all_days']:,}; with cost <= -0.001: "
+        f"{record['cost_at_or_below_minus_0.001']['all_days']:,} (all days)",
         f"Rows with lc = 1 and click = 0: {record['lc_without_click']['all_days']:,}",
         f"Days not copied: {record['days_not_copied']}",
     ]
