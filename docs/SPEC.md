@@ -62,5 +62,5 @@ Conversion models feeding bids and daily budgets, on days 0 to 28 of logged disp
 ## 5. Testing
 
 - Every formula of METHODS has a known-answer test; each tested property has a test that a deliberately broken version fails.
-- CI on synthetic data only: Python lint, types and tests; Go lint, tests with the race detector; one end-to-end run from synthetic rows to result files, with the Go and Python replays compared. Until the Go module lands (TASKS M4), CI runs the Python steps only.
+- CI on synthetic data only, in two jobs. Python: lint, format, types and tests. Go: format, vet, tests with the race detector, lint, and one end-to-end run from synthetic rows to result files, with the Go and Python replays compared.
 - No test reads the real data.
