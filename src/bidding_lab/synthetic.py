@@ -2,6 +2,7 @@
 synthetic run of M4, for tests, CI and the determinism run. No real row is used."""
 
 import gzip
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -11,9 +12,11 @@ import numpy.typing as npt
 import torch
 from scipy.special import expit
 
-from bidding_lab import models, pacing, serving
+from bidding_lab import features, models, pacing, serving
 from bidding_lab.anchor import write_json
-from bidding_lab.data import COLUMNS, sha256_file
+from bidding_lab.checks import run_checks
+from bidding_lab.counts import write_counts
+from bidding_lab.data import COLUMNS, FILE_NAME, sha256_file
 from bidding_lab.features import FIELDS, VALIDATION_DAYS
 from bidding_lab.selection import FINALS_SUMMARY
 from bidding_lab.versions import installed_versions
@@ -260,3 +263,53 @@ def serving_run(directory: Path, seed: int = 0) -> None:
     graphs = directory / "graphs"
     serving.export(repo, models_dir, graphs, versions, "0" * 40)
     serving.score(repo, graphs, directory / "rows", directory / "scores-python", versions)
+
+
+# Study files of the M5 pipeline (D074, D086): an archive through R0's counts, R2's checks and
+# the features command, with the records each step writes.
+
+SYNTHETIC_LAMBDA = 6.25e-6
+
+
+def linked_rows(n: int, n_days: int, seed: int) -> list[dict[str, int | float]]:
+    """`random_rows` whose converted rows, by threes in time order, share the first one's
+    conversion id and attribution, so `U_A` weights divide by sums over several rows and days."""
+    rows = random_rows(n, n_days, seed)
+    converted = [r for r in rows if r.get("conversion") == 1]
+    for k, r in enumerate(converted):
+        first = converted[k - k % 3]
+        r["conversion_id"] = first["conversion_id"]
+        r["attribution"] = first["attribution"]
+    return rows
+
+
+def study_data(
+    directory: Path, rows: Sequence[Row], versions: dict[str, str], commit: str
+) -> tuple[Path, Path]:
+    """Write `rows` as the archive in `directory/data/`, then R0's counts, R2's two Parquet files
+    and the features command's vocabularies and arrays by the commands' own functions, with
+    `records/counts.json`, `records/checks.json`, `records/vocabulary.json` and
+    `results/anchor.json` (λ of the registered fit only) in `directory/repo/`. Returns the data
+    directory and the repository."""
+    data, repo = directory / "data", directory / "repo"
+    data.mkdir(parents=True)
+    archive = data / FILE_NAME
+    write_tsv_gz(archive, rows)
+    sha256 = sha256_file(archive)
+    write_counts(archive, repo / "records" / "counts.json", sha256, versions)
+    r0 = json.loads((repo / "records" / "counts.json").read_text(encoding="utf-8"))
+    record = run_checks(archive, data, r0, sha256, versions, commit)
+    write_json(repo / "records" / "checks.json", record)
+    features.features(
+        data,
+        repo / "records" / "checks.json",
+        repo / "records" / "counts.json",
+        repo / "records" / "vocabulary.json",
+        data / "features",
+        commit,
+    )
+    write_json(
+        repo / "results" / "anchor.json",
+        {"lambda": {"registered": {"lambda": SYNTHETIC_LAMBDA}}},
+    )
+    return data, repo
