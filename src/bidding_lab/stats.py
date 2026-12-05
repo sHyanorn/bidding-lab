@@ -67,28 +67,51 @@ def _weighted_mean(values: FloatArray, w: FloatArray) -> float:
 # Model statistics (METHODS 7 and 12).
 
 
-def log_loss(y: npt.NDArray[Any], p: npt.NDArray[Any], weights: FloatArray | None = None) -> float:
-    """The weighted mean of `-log p` on rows with `y = 1` and `-log1p(-p)` on rows with `y = 0`:
-    logs of the float32 probabilities in float64, no clipping, a row-order sum divided by the
-    weight total, `n` for the point value. A row with `p = 0` and `y = 1`, or `p = 1` and
-    `y = 0`, makes the loss infinite unless its weight is 0: a row a replicate does not draw is not
-    in it (D045)."""
+def log_loss_function(
+    y: npt.NDArray[Any], p: npt.NDArray[Any]
+) -> Callable[[FloatArray | None], float]:
+    """The log loss of `p` against `y` as a function of row weights: the weighted mean of
+    `-log p` on rows with `y = 1` and `-log1p(-p)` on rows with `y = 0`, logs of the float32
+    probabilities in float64, no clipping, a row-order sum divided by the weight total, `n` for
+    the point value. A row with `p = 0` and `y = 1`, or `p = 1` and `y = 0`, makes the loss
+    infinite unless its weight is 0: a row a replicate does not draw is not in it (D045). The
+    logs are taken once, so replicates cost a product and two sums."""
     q = _predictions(p)
     label = _labels(y, q.size)
-    w = _weights(weights, q.size)
     with np.errstate(divide="ignore"):
         loss = np.where(label == 1, -np.log(q), -np.log1p(-q))
-    terms = np.multiply(w, loss, out=np.zeros(q.size), where=w > 0)
-    return row_order_sum(terms) / row_order_sum(w)
+    n = q.size
+
+    def weighted(weights: FloatArray | None = None) -> float:
+        w = _weights(weights, n)
+        terms = np.multiply(w, loss, out=np.zeros(n), where=w > 0)
+        return row_order_sum(terms) / row_order_sum(w)
+
+    return weighted
+
+
+def log_loss(y: npt.NDArray[Any], p: npt.NDArray[Any], weights: FloatArray | None = None) -> float:
+    return log_loss_function(y, p)(weights)
+
+
+def mean_ratio_function(
+    y: npt.NDArray[Any], p: npt.NDArray[Any]
+) -> Callable[[FloatArray | None], float]:
+    """`mean(p) / mean(y)` (METHODS 7), each a weighted mean, as a function of row weights."""
+    q = _predictions(p)
+    label = _labels(y, q.size)
+
+    def weighted(weights: FloatArray | None = None) -> float:
+        w = _weights(weights, q.size)
+        return _weighted_mean(q, w) / _weighted_mean(label, w)
+
+    return weighted
 
 
 def mean_ratio(
     y: npt.NDArray[Any], p: npt.NDArray[Any], weights: FloatArray | None = None
 ) -> float:
-    """`mean(p) / mean(y)` (METHODS 7), each a weighted mean."""
-    q = _predictions(p)
-    w = _weights(weights, q.size)
-    return _weighted_mean(q, w) / _weighted_mean(_labels(y, q.size), w)
+    return mean_ratio_function(y, p)(weights)
 
 
 def ece(y: npt.NDArray[Any], p: npt.NDArray[Any]) -> float:
@@ -129,9 +152,10 @@ def auc_function(y: npt.NDArray[Any], p: npt.NDArray[Any]) -> Callable[[FloatArr
     levels = int(level.max()) + 1 if level.size else 0
     pos, neg = np.flatnonzero(positive), np.flatnonzero(~positive)
     level_pos, level_neg = level[pos], level[neg]
+    n = score.size
 
     def weighted(weights: FloatArray | None = None) -> float:
-        w = _weights(weights, score.size)
+        w = _weights(weights, n)
         w_pos, w_neg = w[pos], w[neg]
         at_pos = np.bincount(level_pos, weights=w_pos, minlength=levels)
         at_neg = np.bincount(level_neg, weights=w_neg, minlength=levels)
@@ -267,6 +291,7 @@ def family(
     contrasts: Sequence[Contrast],
     seeds: Sequence[Sequence[float] | None],
     holm_adjusted: bool = True,
+    size: int | None = None,
 ) -> list[dict[str, Any]]:
     """What PREREGISTRATION 8 reports for each contrast of one family of Section 9: point value,
     95% interval, p-value, Holm-adjusted p-value, MDD, the seed rule, the label and, for a
@@ -274,12 +299,17 @@ def family(
 
     `seeds[j]` holds contrast j's values at seeds 0 to 4, or None for a contrast without a network,
     to which the seed rule does not apply. With `holm_adjusted=False` the labels read unadjusted
-    p-values, as H3's contrasts at beta = infinity do (PREREGISTRATION 8).
+    p-values, as H3's contrasts at beta = infinity do (PREREGISTRATION 8). `size` is the family's
+    registered size when S8 leaves some of its contrasts not computed: each counts in Holm's
+    procedure with p = 1, so the others are adjusted as in the whole family (D081).
     """
     if len(seeds) != len(contrasts):
         raise ValueError(f"{len(contrasts)} contrasts, {len(seeds)} seed lists")
+    missing = (len(contrasts) if size is None else size) - len(contrasts)
+    if missing < 0:
+        raise ValueError(f"{len(contrasts)} contrasts in a family of {size}")
     p = [p_value(c.replicates) for c in contrasts]
-    adjusted = holm(p)
+    adjusted = holm(p + [1.0] * missing)[: len(p)]
     out: list[dict[str, Any]] = []
     for c, s, p_raw, p_holm in zip(contrasts, seeds, p, adjusted, strict=True):
         if s is not None and s[0] != c.value:
