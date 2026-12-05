@@ -21,8 +21,10 @@ from bidding_lab.stats import (
     holm,
     label,
     log_loss,
+    log_loss_function,
     mdd,
     mean_ratio,
+    mean_ratio_function,
     p_value,
     percentile_interval,
     seed_rule,
@@ -303,6 +305,26 @@ def test_a_family_labels_by_holm_adjusted_p_values() -> None:
     unadjusted = family(contrasts, seeds, holm_adjusted=False)
     assert [r["label"] for r in unadjusted] == ["higher"] * 3
     assert "p_holm" not in unadjusted[0]
+
+
+def test_a_family_of_its_registered_size_counts_each_missing_contrast_with_p_1() -> None:
+    # p = 0.01 and 0.03 in a family of 3 (D081): Holm over 0.01, 0.03, 1 gives 0.03 and 0.06.
+    contrasts = [Contrast(0.5, shifted(0.5, 0.1, n)) for n in (10, 30)]
+    seeds = [[0.5, 0.4, 0.6, 0.5, 0.5]] * 2
+    records = family(contrasts, seeds, size=3)
+    assert [r["p_holm"] for r in records] == pytest.approx([0.03, 0.06])
+    assert [r["label"] for r in records] == ["higher", "undecided"]
+    assert [r["p_holm"] for r in family(contrasts, seeds)] == pytest.approx([0.02, 0.03])
+    with pytest.raises(ValueError, match="in a family of 1"):
+        family(contrasts, seeds, size=1)
+
+
+def test_the_weight_functions_equal_the_statistics() -> None:
+    y, p = tied_rows(1_000, 17)
+    w = np.random.default_rng(18).integers(0, 3, 1_000).astype(np.float64)
+    assert log_loss_function(y, p)(w) == log_loss(y, p, w)
+    assert mean_ratio_function(y, p)(w) == mean_ratio(y, p, w)
+    assert log_loss_function(y, p)(None) == log_loss(y, p)
 
 
 def test_a_family_reports_interval_mdd_and_the_seed_rule() -> None:
