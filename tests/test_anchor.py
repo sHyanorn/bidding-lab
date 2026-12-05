@@ -182,7 +182,9 @@ def test_lambda_is_the_notebooks_call_with_both_exact_readings_beside(
     record = anchor.lambda_record(found)
     # Full precision: the JSON value reads back as the same float.
     assert json.loads(json.dumps(record))["registered"]["lambda"] == found.registered.lam
-    assert record["exact_derivative_root"] == {"lambda": found.mle}
+    root = record["exact_derivative_root"]
+    assert root["lambda"] == found.mle
+    assert root["converged"] is True and root["iterations"] > 0 and root["function_calls"] > 0
 
 
 @pytest.mark.parametrize(
@@ -370,6 +372,47 @@ def test_r_intervals_come_from_paired_replicate_ratios() -> None:
     assert found["r_A"]["interval"] == pytest.approx([0.1, 0.1], abs=1e-12)
 
 
+# The grid z puts the sorted replicate values at positions 50 and 1950 on -1 and +1, so a
+# series centre + h z has the half-width h.
+Z = (np.arange(2_000.0) - 1_000.0) / 950.0
+
+
+def wired(lc_ab: FloatArray) -> dict[str, Any]:
+    """statistics() on hand replicates in which each rule reads a different number:
+    r_A = 0.1232 at beta 1000; r_LC = -0.0915 at beta 1000 and +0.1 at beta infinity;
+    t_LC = sqrt(40^2 + 40^2) / 1000 = 0.0566, so |r_LC + 0.1415| = 0.05 is inside it, while the
+    same construction under U_A gives 0.0141, so it would not be."""
+    centres = dict.fromkeys(SERIES, 1_000.0) | {
+        ("AB", "U_A", "1000"): 1_123.2,
+        ("AB", "U_LC", "1000"): 908.5,
+        ("AB", "U_LC", "inf"): 1_100.0,
+    }
+    columns = {s: c + Z for s, c in centres.items()}
+    for b in ("LCB", "AB"):
+        columns[(b, "U_A", "1000")] = centres[(b, "U_A", "1000")] + 10 * Z
+        columns[(b, "U_LC", "1000")] = centres[(b, "U_LC", "1000")] + 40 * Z
+    columns[("AB", "U_LC", "1000")] = lc_ab
+    return statistics(hand_replicates(columns), centres, registered=True)
+
+
+def test_the_label_reads_r_a_and_r_lc_at_beta_1000_with_t_lc_from_u_lc() -> None:
+    found = wired(908.5 + 40 * Z)
+    assert found["r_A"]["value"] == pytest.approx(0.1232, abs=1e-12)
+    assert found["r_LC"]["value"] == pytest.approx(-0.0915, abs=1e-12)
+    assert found["t_LC"] == pytest.approx(math.sqrt(2 * 40.0**2) / 1_000, rel=1e-12)
+    assert all(found["rules"].values())
+    assert found["label"] == "reproduced"
+
+
+def test_each_interval_goes_to_its_own_rule() -> None:
+    # r_LC's replicates run against LCB's, so its interval crosses 0; r_A's does not.
+    found = wired(908.5 - 200 * Z)
+    assert found["r_LC"]["interval"][0] < 0 < found["r_LC"]["interval"][1]
+    assert found["rules"]["r_A_interval_excludes_0"] is True
+    assert found["rules"]["r_LC_interval_excludes_0"] is False
+    assert found["label"] == "not reproduced"
+
+
 R_A, R_LC = 0.1232, -0.1415
 
 
@@ -533,8 +576,79 @@ def test_the_guard_ends_a_run_above_its_limit_and_records_the_peak(
 ) -> None:
     record = anchor.run_guarded(job(synthetic, memory_limit=64 << 20), spawn=True)
     assert record["status"] == "over memory limit"
-    assert record["memory"]["vm_rss_bytes"] > 64 << 20
-    assert record["memory"]["vm_hwm_bytes"] >= record["memory"]["vm_rss_bytes"]
+    assert record["memory"]["vm_hwm_bytes"] > 64 << 20
+    assert record["memory"]["over_limit"] is True
+    assert "statistics" not in record and "totals" not in record
+
+
+def fake_status(hwm: int, rss: int) -> Any:
+    return lambda field: {"VmHWM": hwm, "VmRSS": rss}[field]
+
+
+def test_the_guard_reads_the_kernels_peak_not_the_current_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A peak between two readings has passed: VmRSS is back under the limit, VmHWM is not.
+    monkeypatch.setattr(anchor, "proc_status", fake_status(hwm=200 << 20, rss=50 << 20))
+    seen: list[tuple[int, int]] = []
+    ended: list[int] = []
+    guard = anchor.MemoryGuard(
+        100 << 20, lambda rss, hwm: seen.append((rss, hwm)), 0.01, ended.append
+    )
+    guard.start()
+    guard.join(5)
+    assert seen == [(50 << 20, 200 << 20)]
+    assert ended == [anchor.EXIT_OVER_MEMORY]
+
+
+class NoGuard:
+    """A guard whose readings all missed the peak."""
+
+    def __init__(self, *args: Any) -> None:
+        pass
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+@pytest.fixture
+def peak_missed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(anchor, "MemoryGuard", NoGuard)
+    monkeypatch.setattr(anchor, "proc_status", fake_status(hwm=17 * GIB, rss=1 * GIB))
+
+
+@pytest.mark.usefixtures("peak_missed")
+def test_a_peak_over_the_limit_after_the_last_reading_gives_no_result_or_label(
+    synthetic: dict[str, Any],
+) -> None:
+    record = anchor.run_guarded(job(synthetic, variants=False, replicates=5), spawn=False)
+    assert record["status"] == "over memory limit"
+    assert record["memory"] == {
+        "limit_bytes": 16 * GIB,
+        "vm_rss_bytes": 1 * GIB,
+        "vm_hwm_bytes": 17 * GIB,
+        "over_limit": True,
+    }
+    assert "statistics" not in record and "totals" not in record
+    dev_path, test_path = files(synthetic)
+    limits = {10: 16 * GIB, 11: 16 * GIB}
+    (results,) = list(
+        anchor.read_runs(dev_path, test_path, 2, False, 5, bits=(10,), memory_limits=limits)
+    )
+    assert results["registered_status"] == "over memory limit"
+    assert results["label"] is None
+
+
+@pytest.mark.usefixtures("peak_missed", "same_versions")
+def test_dev_exits_3_when_the_peak_passed_the_limit(
+    synthetic: dict[str, Any], tmp_path: Path
+) -> None:
+    assert dev_record(synthetic, tmp_path / "dev.json") == anchor.EXIT_OVER_MEMORY
+    record = json.loads((tmp_path / "dev.json").read_text(encoding="utf-8"))
+    assert record["runs"]["2^10"]["status"] == "over memory limit"
 
 
 def test_a_run_within_its_limit_completes_and_records_the_peak(synthetic: dict[str, Any]) -> None:

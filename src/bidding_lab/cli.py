@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from bidding_lab.data import (
     sha256_file,
 )
 from bidding_lab.design import report
-from bidding_lab.reads import RESULTS, anchor_read
+from bidding_lab.reads import INTERRUPTED, OVER_LIMIT, RESULTS, anchor_read
 from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
@@ -127,7 +128,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--data", type=Path, default=DEFAULT_DATA_DIR)
     p.add_argument("--repo", type=Path, default=Path("."))
-    p.add_argument("--interrupted", action="store_true", help="rerun of a read that did not finish")
+    rerun = p.add_mutually_exclusive_group()
+    rerun.add_argument(
+        "--interrupted",
+        dest="rerun",
+        action="store_const",
+        const=INTERRUPTED,
+        help="rerun of a read that did not finish",
+    )
+    rerun.add_argument(
+        "--over-limit",
+        dest="rerun",
+        action="store_const",
+        const=OVER_LIMIT,
+        help="rerun of a read whose 2^18 run went over its memory limit (S8)",
+    )
     p.add_argument("--threads", type=int, default=anchor.DEFAULT_THREADS)
     args = parser.parse_args(argv)
 
@@ -150,10 +165,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "read-anchor":
         threads = args.threads
 
-        def runner(dev_path: Path, test_path: Path) -> dict[str, Any]:
+        def runner(dev_path: Path, test_path: Path) -> Iterator[dict[str, Any]]:
             return anchor.read_runs(dev_path, test_path, threads=threads)
 
-        code = anchor_read(args.repo, args.data, args.interrupted, runner)
+        code = anchor_read(args.repo, args.data, args.rerun, runner)
         print(f"wrote {args.repo / RESULTS}")
         return code
     lines, study_ends = report(read_counts(args.counts))

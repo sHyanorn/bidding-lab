@@ -138,6 +138,32 @@ def fit_lambda(x: FloatArray, a: FloatArray, jac: Gradient = attr_nllh_grad) -> 
     )
 
 
+@dataclass(frozen=True)
+class RootFit:
+    lam: float
+    iterations: int
+    function_calls: int
+    converged: bool
+    flag: str
+
+
+def mle_fit(x: FloatArray, a: FloatArray) -> RootFit:
+    """`mle_lambda` with brentq's fields: iterations, function calls, whether it converged."""
+    low, high = MLE_BRACKET
+    if not attr_nllh_exact_grad(low, x, a) < 0 < attr_nllh_exact_grad(high, x, a):
+        raise ValueError(f"the exact derivative does not change sign on [{low}, {high}]")
+    root, info = brentq(
+        attr_nllh_exact_grad, low, high, args=(x, a), xtol=1e-18, rtol=1e-14, full_output=True
+    )
+    return RootFit(
+        lam=float(root),
+        iterations=int(info.iterations),
+        function_calls=int(info.function_calls),
+        converged=bool(info.converged),
+        flag=str(info.flag),
+    )
+
+
 def mle_lambda(x: FloatArray, a: FloatArray) -> float:
     """The root of the exact derivative by brentq: the lambda that minimises `attr_nllh`, the
     maximum-likelihood lambda, reported beside the registered lambda.
@@ -145,11 +171,7 @@ def mle_lambda(x: FloatArray, a: FloatArray) -> float:
     The objective is convex in lambda, so a root in the bracket is its only minimum. Raises when the
     derivative does not change sign over the bracket.
     """
-    low, high = MLE_BRACKET
-    if not attr_nllh_exact_grad(low, x, a) < 0 < attr_nllh_exact_grad(high, x, a):
-        raise ValueError(f"the exact derivative does not change sign on [{low}, {high}]")
-    root = brentq(attr_nllh_exact_grad, low, high, args=(x, a), xtol=1e-18, rtol=1e-14)
-    return float(root)
+    return mle_fit(x, a).lam
 
 
 def bid_factor(t: FloatArray, lam: float) -> FloatArray:

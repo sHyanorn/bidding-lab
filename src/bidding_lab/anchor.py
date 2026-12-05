@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,12 +35,13 @@ from sklearn.linear_model import LogisticRegression
 from bidding_lab.attribution import (
     LAMBDA_DAYS,
     LambdaFit,
+    RootFit,
     attr_nllh_exact_grad,
     attribution_weights,
     bid_factor,
     fit_lambda,
     lambda_rows,
-    mle_lambda,
+    mle_fit,
 )
 from bidding_lab.checks import DEV_FILE, SCHEMA
 from bidding_lab.counts import SECONDS_PER_DAY, IntArray, last_click
@@ -111,6 +112,8 @@ C = 1.0
 SOLVER_0_19: dict[str, float] = {"m": 10, "factr": 1e7, "pgtol": 1e-4, "maxls": 20, "maxiter": 100}
 
 EXIT_OVER_MEMORY = 3
+COMPLETE = "complete"
+OVER_LIMIT = "over memory limit"
 GUARD_SECONDS = 0.2
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 DEFAULT_THREADS = 4
@@ -190,8 +193,12 @@ class Lambdas:
     fit_rows: int
     registered: LambdaFit
     exact_call: LambdaFit
-    mle: float | None
+    root: RootFit | None
     mle_error: str | None
+
+    @property
+    def mle(self) -> float | None:
+        return self.root.lam if self.root is not None else None
 
 
 def fit_lambdas(days: Days) -> Lambdas:
@@ -214,10 +221,10 @@ def fit_lambdas(days: Days) -> Lambdas:
         kept("conversion_timestamp"),
         kept("attribution"),
     )
-    mle: float | None = None
+    root: RootFit | None = None
     error: str | None = None
     try:
-        mle = mle_lambda(rows.x, rows.a)
+        root = mle_fit(rows.x, rows.a)
     except ValueError as e:
         error = str(e)
     return Lambdas(
@@ -226,7 +233,7 @@ def fit_lambdas(days: Days) -> Lambdas:
         fit_rows=int(rows.x.size),
         registered=fit_lambda(rows.x, rows.a),
         exact_call=fit_lambda(rows.x, rows.a, jac=attr_nllh_exact_grad),
-        mle=mle,
+        root=root,
         mle_error=error,
     )
 
@@ -249,8 +256,17 @@ def lambda_flag(lam: float) -> bool:
 
 def lambda_record(lambdas: Lambdas) -> dict[str, Any]:
     lam = lambdas.registered.lam
+    found = lambdas.root
     root: dict[str, Any] = (
-        {"lambda": lambdas.mle} if lambdas.mle is not None else {"error": lambdas.mle_error}
+        {
+            "lambda": found.lam,
+            "iterations": found.iterations,
+            "function_calls": found.function_calls,
+            "converged": found.converged,
+            "flag": found.flag,
+        }
+        if found is not None
+        else {"error": lambdas.mle_error}
     )
     return {
         "days": [LAMBDA_DAYS.start, LAMBDA_DAYS.stop - 1],
@@ -878,26 +894,33 @@ def proc_status(field: str) -> int:
 
 
 class MemoryGuard(threading.Thread):
-    """Reads VmRSS every 0.2 s; above `limit` it calls `on_exceed(rss, hwm)` and ends the
-    process with exit code 3."""
+    """Reads VmHWM, the kernel's peak of the resident set, every 0.2 s; above `limit` it calls
+    `on_exceed(rss, hwm)` and ends the process with exit code 3. A peak between two readings is
+    seen at the next one, since VmHWM never falls."""
 
     def __init__(
-        self, limit: int, on_exceed: Callable[[int, int], None], interval: float = GUARD_SECONDS
+        self,
+        limit: int,
+        on_exceed: Callable[[int, int], None],
+        interval: float = GUARD_SECONDS,
+        end: Callable[[int], None] = os._exit,
     ) -> None:
         super().__init__(daemon=True)
         self.limit = limit
         self.on_exceed = on_exceed
         self.interval = interval
+        self.end = end
         self._stopped = threading.Event()
 
     def run(self) -> None:
         while True:
-            rss = proc_status("VmRSS")
-            if rss > self.limit:
+            hwm = proc_status("VmHWM")
+            if hwm > self.limit:
                 try:
-                    self.on_exceed(rss, proc_status("VmHWM"))
+                    self.on_exceed(proc_status("VmRSS"), hwm)
                 finally:
-                    os._exit(EXIT_OVER_MEMORY)
+                    self.end(EXIT_OVER_MEMORY)
+                return
             if self._stopped.wait(self.interval):
                 return
 
@@ -913,16 +936,19 @@ def run_job(job: AnchorJob, out: str) -> None:
     path = Path(out)
 
     def over_limit(rss: int, hwm: int) -> None:
+        # S8: a run over its limit gives no result and no label; it is rerun or reported as
+        # not run.
         write_json(
             path,
             {
                 "bits": job.bits,
-                "status": "over memory limit",
+                "status": OVER_LIMIT,
                 "stage": stage.now,
                 "memory": {
                     "limit_bytes": job.memory_limit,
                     "vm_rss_bytes": rss,
                     "vm_hwm_bytes": hwm,
+                    "over_limit": True,
                 },
                 "utc_start": utc_start,
                 "utc_end": utc_now(),
@@ -938,18 +964,27 @@ def run_job(job: AnchorJob, out: str) -> None:
     finally:
         guard.stop()
     hwm = proc_status("VmHWM")
+    if hwm > job.memory_limit:
+        # The peak passed the limit after the guard's last reading.
+        stage.now = "finished, peak over the limit"
+        over_limit(proc_status("VmRSS"), hwm)
+        return
     record = {
-        "status": "complete",
+        "status": COMPLETE,
         **record,
-        "memory": {
-            "limit_bytes": job.memory_limit,
-            "vm_hwm_bytes": hwm,
-            "over_limit": hwm > job.memory_limit,
-        },
+        "memory": {"limit_bytes": job.memory_limit, "vm_hwm_bytes": hwm, "over_limit": False},
         "utc_start": utc_start,
         "utc_end": utc_now(),
     }
     write_json(path, record)
+
+
+class RunFailed(RuntimeError):
+    """A run's process ended without a record: an error, or a signal such as the kernel's."""
+
+    def __init__(self, bits: int, exit_code: int | None) -> None:
+        super().__init__(f"the run at 2^{bits} ended with exit code {exit_code}")
+        self.exit_code = exit_code
 
 
 def run_guarded(job: AnchorJob, spawn: bool = True) -> dict[str, Any]:
@@ -978,7 +1013,7 @@ def run_guarded(job: AnchorJob, spawn: bool = True) -> dict[str, Any]:
             run_job(job, str(out))
             code = 0
         if code not in (0, EXIT_OVER_MEMORY) or not out.exists():
-            raise RuntimeError(f"the run at 2^{job.bits} ended with exit code {code}")
+            raise RunFailed(job.bits, code)
         record: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))
     record["wall_seconds"] = round(time.monotonic() - start, 1)
     return record
@@ -1059,7 +1094,7 @@ def dev(
         )
         result = run_guarded(job, spawn)
         record["runs"][run_key(bits)] = {**result, "commit": commit, "versions": versions}
-        code = 0 if result["status"] == "complete" else EXIT_OVER_MEMORY
+        code = 0 if result["status"] == COMPLETE else EXIT_OVER_MEMORY
     write_json(out, record)
     return code
 
@@ -1072,31 +1107,46 @@ def read_runs(
     replicates: int = REPLICATES,
     bits: Sequence[int] = (REGISTERED_BITS, SECONDARY_BITS),
     memory_limits: dict[int, int] | None = None,
-) -> dict[str, Any]:
+) -> Iterator[dict[str, Any]]:
     """The runs of step R4, once its entry is committed: lambda on days 1 to 20 of the first
-    file, then test days 22 to 28 at 2^18 (registered, with the variants) and at 2^24."""
+    file, then test days 22 to 28 at 2^18 (registered, with the variants) and at 2^24, each in a
+    process of its own.
+
+    Yields the results after each run, so that the read command commits the registered results
+    before the next run starts. A later run starts only after a complete registered run; one
+    whose process ends without a record is recorded as failed (reported as not run).
+    """
     limits = memory_limits or MEMORY_LIMITS
     lambdas = fit_lambdas(Days([dev_path]))
-    runs: dict[str, Any] = {}
+    results: dict[str, Any] = {"lambda": lambda_record(lambdas), "runs": {}}
     for b in bits:
+        registered = b == bits[0]
         job = AnchorJob(
             paths=(str(dev_path), str(test_path)),
             test_days=TEST_DAYS,
             bits=b,
             lam=lambdas.registered.lam,
             lam_mle=lambdas.mle,
-            variants=b == bits[0],
-            registered=b == bits[0],
+            variants=registered,
+            registered=registered,
             threads=threads,
             memory_limit=limits[b],
             replicates=replicates,
         )
-        runs[run_key(b)] = run_guarded(job, spawn)
-    registered = runs[run_key(bits[0])]
-    complete = registered["status"] == "complete"
-    return {
-        "lambda": lambda_record(lambdas),
-        "registered_status": registered["status"],
-        "label": registered["statistics"]["label"] if complete else None,
-        "runs": runs,
-    }
+        if registered:
+            run = run_guarded(job, spawn)
+            results["registered_status"] = run["status"]
+            results["label"] = run["statistics"]["label"] if run["status"] == COMPLETE else None
+        elif results["registered_status"] != COMPLETE:
+            run = {
+                "bits": b,
+                "status": "not started",
+                "reason": "the registered run is not complete",
+            }
+        else:
+            try:
+                run = run_guarded(job, spawn)
+            except RunFailed as error:
+                run = {"bits": b, "status": "failed", "exit_code": error.exit_code}
+        results["runs"][run_key(b)] = run
+        yield results
