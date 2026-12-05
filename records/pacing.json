@@ -1,0 +1,130 @@
+{
+  "records_commit": "c196c7af65b6dddda6a59ecce71c0f648ea0de6d",
+  "trials_sha256": "4a6be6a05d52202a358c3feae64e5e911dd20244defb55fd3676f2ef0461dd99",
+  "config_sha256": "2d8c768e4e06a5f240eabeb025de16b3eea1d1ca32c9fcbc0c44ef739f05999b",
+  "rows_sha256": "1fbd6406c9c16f9b3cf6fae10ec212f592f1b129d4a95a184628de6393d9fa12",
+  "plan_sha256": "e9c9f7af6ca4d3a5dadd247f9b9f422ca8fe7ef99d185c459b158ec55e066703",
+  "scores_sha256": {
+    "lr": [
+      "282f923c7594eaf34a1399109ead93a14c7c00411b380f0d4f0df97c78b11aee"
+    ],
+    "prod": [
+      "74e4ba22f97bbc94010f87f9e8550fc544a7a34be0e353ab0511364042c0d8a4",
+      "b9ebfa58be66ac65028aabe3d0a72a2811cd411ebd3330a00c536178bc80ff5c"
+    ],
+    "esmm": [
+      "953df70bd9ab1f7b8216a4d50a814752024fabc47a6e4c8f9cf00879339e6764"
+    ]
+  },
+  "selected": {
+    "lr": {
+      "0.25": {
+        "none": {
+          "utility": 488.575172406868
+        },
+        "pid": {
+          "index": 23,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.5,
+          "utility": 674.0527557640903
+        },
+        "dual": {
+          "index": 21,
+          "epsilon": 54.844165761210206,
+          "utility": 727.8222091177746
+        }
+      },
+      "0.5": {
+        "none": {
+          "utility": 944.3050491469852
+        },
+        "pid": {
+          "index": 23,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.5,
+          "utility": 1032.7811871572662
+        },
+        "dual": {
+          "index": 18,
+          "epsilon": 22.275429519995587,
+          "utility": 1051.7754121023288
+        }
+      }
+    },
+    "prod": {
+      "0.25": {
+        "none": {
+          "utility": 504.28233590638024
+        },
+        "pid": {
+          "index": 23,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.5,
+          "utility": 704.5246593124419
+        },
+        "dual": {
+          "index": 21,
+          "epsilon": 54.844165761210206,
+          "utility": 775.4083621768501
+        }
+      },
+      "0.5": {
+        "none": {
+          "utility": 963.0826058671378
+        },
+        "pid": {
+          "index": 22,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.0,
+          "utility": 1051.091726603801
+        },
+        "dual": {
+          "index": 16,
+          "epsilon": 12.216773489967919,
+          "utility": 1078.1252145641122
+        }
+      }
+    },
+    "esmm": {
+      "0.25": {
+        "none": {
+          "utility": 481.67760338379287
+        },
+        "pid": {
+          "index": 23,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.5,
+          "utility": 697.6980046887227
+        },
+        "dual": {
+          "index": 21,
+          "epsilon": 54.844165761210206,
+          "utility": 767.6110382321817
+        }
+      },
+      "0.5": {
+        "none": {
+          "utility": 934.0573243424101
+        },
+        "pid": {
+          "index": 22,
+          "k_p": 4.0,
+          "k_i": 1.0,
+          "k_d": 0.0,
+          "utility": 1039.2896363882276
+        },
+        "dual": {
+          "index": 17,
+          "epsilon": 16.496480740980207,
+          "utility": 1084.6497556203992
+        }
+      }
+    }
+  },
+  "utc": "2026-12-05T18:48:45Z"
+}
