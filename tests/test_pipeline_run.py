@@ -11,6 +11,7 @@ records, as the read would run: `dry-run` (committed; run twice for determinism)
 import json
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,17 @@ def git(repo: Path, *args: str) -> str:
         ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
     )
     return done.stdout.strip()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def code_of_this_checkout() -> Iterator[None]:
+    """The records live in a temporary repository and the code in this checkout, whose binary
+    `go test` builds without VCS settings: D092's code check is switched off here and tested in
+    test_pipeline.py and test_read_main.py."""
+    patch = pytest.MonkeyPatch()
+    patch.setattr(pipeline, "check_code", lambda repo, commit, go: None)
+    yield
+    patch.undo()
 
 
 @pytest.fixture(scope="module")
@@ -150,12 +162,19 @@ def test_the_rehearsal_records_stage_lines_and_no_statistic(rehearsal: dict[str,
 def main(
     study: dict[str, Any], rehearsal: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
 ) -> dict[str, Any]:
-    """`manifest`, committed, then `read-main` with the registration commit of this repository."""
+    """`manifest`, which refuses runs of the test's small scale until the switch below names it,
+    committed, then `read-main` with the registration commit of this repository."""
     repo, data = study["repo"], study["data"]
-    manifest.write_manifest(repo, data, tmp_path_factory.mktemp("copy"))
+    copy_to = tmp_path_factory.mktemp("copy")
+    with pytest.raises(manifest.ManifestRefused, match="replicates|rows"):
+        manifest.write_manifest(repo, data, copy_to)
+    patch = pytest.MonkeyPatch()
+    # The switch to the end-to-end test's small scale (D092).
+    patch.setattr(manifest, "REHEARSAL_ROWS", REHEARSAL_ROWS)
+    patch.setattr(manifest, "REPLICATES", REPLICATES)
+    manifest.write_manifest(repo, data, copy_to)
     git(repo, "add", str(manifest.MANIFEST))
     git(repo, "commit", "--quiet", "-m", "manifest")
-    patch = pytest.MonkeyPatch()
     patch.setattr(reads, "REGISTRATION_COMMIT", git(repo, "rev-list", "--max-parents=0", "HEAD"))
     try:
         code = reads.main_read(repo, data, study["replay"], LIBRARY)

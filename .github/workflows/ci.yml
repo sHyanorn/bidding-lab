@@ -51,7 +51,8 @@ jobs:
       # The onnxruntime wheel holds the library the command loads (D017), and the environment's
       # Python writes the tables and graphs the tests read.
       - run: uv sync --locked
-      - run: go test -race ./...
+      # The end-to-end run of the M5 pipeline needs about 11 minutes, past go test's default 10.
+      - run: go test -race -timeout 30m ./...
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0

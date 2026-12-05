@@ -15,7 +15,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
-from bidding_lab import pacing, pipeline, tables
+from bidding_lab import pacing, pipeline, synthetic, tables
 from bidding_lab.anchor import write_json
 from bidding_lab.data import sha256_file
 from bidding_lab.hypotheses import ResultsRefused, check_results
@@ -39,6 +39,9 @@ FEATURES_DIR = "features"
 KINDS = {"model": 16, "graph": 16, "graph-int8": 16, "vocabulary": 11, "plan": 4, "parquet": 2}
 # A rehearsal stage at 2.5 GiB or more is split before the manifest (D079).
 REHEARSAL_LIMIT = 5 * (1 << 30) // 2
+# The registered scale (D079, METHODS 12); tests on small synthetic runs patch both (D092).
+REHEARSAL_ROWS = synthetic.REHEARSAL_ROWS
+REPLICATES = pipeline.REPLICATES
 # A change under these directories leaves the code that ran the same (D079, D080).
 NOT_CODE = ("records", "results", "docs")
 # A line of docs/AMENDMENTS.md with these words names the files of a split of D074's work.
@@ -202,16 +205,53 @@ def code_unchanged(repo: Path, commit: str, what: str, excused: Collection[str] 
         )
 
 
-def check_stages(stages: list[dict[str, Any]]) -> None:
-    """Every stage of D074, in order, complete, each under 2.5 GiB (D079)."""
+def check_stages(
+    stages: list[dict[str, Any]], path: Path = REHEARSAL, limit: int | None = REHEARSAL_LIMIT
+) -> None:
+    """Every stage of D074, in order, complete with exit code 0, each under 2.5 GiB in the
+    rehearsal (D079); every statistics stage at the registered number of replicates (D092)."""
     names = [s["stage"] for s in stages]
     if names != list(pipeline.STAGES):
-        raise ManifestRefused(f"{REHEARSAL}: stages {names}; expected {list(pipeline.STAGES)}")
+        raise ManifestRefused(f"{path}: stages {names}; expected {list(pipeline.STAGES)}")
     for s in stages:
-        if s["status"] != pipeline.COMPLETE or s["vm_hwm_bytes"] >= REHEARSAL_LIMIT:
+        over = limit is not None and s["vm_hwm_bytes"] >= limit
+        if s["status"] != pipeline.COMPLETE or s.get("exit_code") != 0 or over:
             raise ManifestRefused(
-                f"{REHEARSAL}: stage {s['stage']} {s['status']} at {s['vm_hwm_bytes']} bytes; "
-                f"expected complete under {REHEARSAL_LIMIT}"
+                f"{path}: stage {s['stage']} {s['status']}, exit code {s.get('exit_code')}, at "
+                f"{s['vm_hwm_bytes']} bytes; expected complete"
+                + (f" under {limit}" if limit is not None else "")
+                + " with exit code 0"
+            )
+        if s["stage"] not in pipeline.STATISTICS:
+            continue
+        for process in s["processes"]:
+            argv = process["argv"]
+            found = argv[argv.index("--replicates") + 1] if "--replicates" in argv else None
+            if found != str(REPLICATES):
+                raise ManifestRefused(
+                    f"{path}: stage {s['stage']} ran {found} replicates; expected {REPLICATES}"
+                )
+
+
+def check_runs(repo: Path, dry_run: dict[str, Any], rehearsal: dict[str, Any]) -> None:
+    """D092: the dry run and the rehearsal ran at the registered scale (the rehearsal on
+    3,537,873 rows with the test role and exit code 0; every stage of both complete; 2,000
+    replicates) and every record they read is unchanged since."""
+    check_stages(dry_run["stages"], DRY_RUN, None)
+    check_stages(rehearsal["stages"])
+    found = (rehearsal.get("role"), rehearsal.get("exit_code"), rehearsal["source"]["rows"])
+    if found != (pipeline.TEST.name, 0, REHEARSAL_ROWS):
+        raise ManifestRefused(
+            f"{REHEARSAL}: role, exit code and rows {found}; expected "
+            f"({pipeline.TEST.name!r}, 0, {REHEARSAL_ROWS})"
+        )
+    for path, record in ((DRY_RUN, dry_run), (REHEARSAL, rehearsal)):
+        inputs = record.get("inputs") or {}
+        missing = sorted(set(map(Path.as_posix, pipeline.INPUT_RECORDS)) - set(inputs))
+        changed = sorted(f for f, sha in inputs.items() if sha256_file(repo / f) != sha)
+        if missing or changed:
+            raise ManifestRefused(
+                f"{path}: records it read changed since it ran: {changed}; not named: {missing}"
             )
 
 
@@ -265,11 +305,11 @@ def write_manifest(repo: Path, data_dir: Path, copy_to: Path) -> dict[str, Any]:
     if dry_run["dry_run"] is not True:
         raise ManifestRefused(f"{DRY_RUN}: not a dry run")
     rehearsal = load(repo, REHEARSAL)
-    check_stages(rehearsal["stages"])
     for path, record in ((DRY_RUN, dry_run), (REHEARSAL, rehearsal)):
         code_unchanged(repo, record["commit"], str(path))
     files = frozen_files(repo)
     values = frozen_values(repo)
+    check_runs(repo, dry_run, rehearsal)
     for entry in files:
         if entry["kind"] != "parquet":
             entry["bytes"] = checked(data_dir, entry)
@@ -323,6 +363,7 @@ def check_manifest(repo: Path, data_dir: Path) -> str:
     differ = sorted(k for k, v in now.items() if manifest.get(k) != v)
     if differ:
         raise ManifestRefused(f"{MANIFEST}: {differ} differ from the records")
+    check_runs(repo, load(repo, DRY_RUN), load(repo, REHEARSAL))
     for entry in manifest["files"]:
         if entry["kind"] != "parquet":
             checked(data_dir, entry)

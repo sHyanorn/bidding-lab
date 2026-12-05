@@ -7,6 +7,7 @@ the stage's child has read and checked, opens no file, and returns its part of t
 stages. `check_results` checks a results file for every key of D075.
 """
 
+import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +29,8 @@ SLICES = (24, 96)
 BETAS = ("1000", "inf")
 SEEDS = range(5)
 NOT_COMPUTED = "not computed"
+NOT_FINITE = "not finite"
+INFINITY, MINUS_INFINITY, UNDEFINED = "infinity", "-infinity", "undefined"
 ESMM_PAPER_GAIN = 0.0325  # ESMM over BASE, CTCVR AUC (ESMM paper, Table 2; PREREGISTRATION 8)
 FORMAT = "bidding-lab results 1"
 DRY_RUN_LABELS = "dry run, no label (PREREGISTRATION 4)"
@@ -344,6 +347,61 @@ def level(values: Values) -> dict[str, Any]:
     return {"value": values[0], "interval_95": list(stats.percentile_interval(values[1]))}
 
 
+# A log loss is infinite on a row whose score is 0 with label 1, or 1 with label 0 (D032); such a
+# level or contrast is recorded as it is, not dropped (D084).
+
+
+def recorded(x: float) -> float | str:
+    """A number as the results file holds it: finite, or "infinity", "-infinity", "undefined"."""
+    if math.isfinite(x):
+        return x
+    if math.isnan(x):
+        return UNDEFINED
+    return INFINITY if x > 0 else MINUS_INFINITY
+
+
+def all_finite(value: float, replicates: FloatArray) -> bool:
+    return math.isfinite(value) and bool(np.isfinite(replicates).all())
+
+
+def loss_level(values: Values) -> dict[str, Any]:
+    """A log loss level: `level`, or with a non-finite point value or replicate, the point value
+    as recorded and no interval (D084)."""
+    if all_finite(*values):
+        return level(values)
+    return {"value": recorded(values[0]), "interval_95": NOT_FINITE}
+
+
+def loss_reported(
+    specs: Sequence[Spec],
+    contrasts: Sequence[stats.Contrast | None],
+    seeds: Sequence[Sequence[float] | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Log loss contrasts: `reported`, or with a non-finite point value or replicate, the point
+    value as recorded and "not finite" for the interval, p-value and MDD, which have no value
+    there (D084). Seed values are recorded the same way."""
+    out = []
+    for j, (spec, c) in enumerate(zip(specs, contrasts, strict=True)):
+        s = None if seeds is None else seeds[j]
+        if c is None or all_finite(c.value, c.replicates):
+            (record,) = reported([spec], [c], None if seeds is None else [s])
+        else:
+            record = spec.identity() | {
+                "value": recorded(c.value),
+                "relative": False,
+                "interval_95": NOT_FINITE,
+                "p": NOT_FINITE,
+                "mdd": NOT_FINITE,
+                "seed_rule": None,
+                "label": None,
+                "seeds": None,
+            }
+        if s is not None and record["seeds"] != NOT_COMPUTED:
+            record["seeds"] = [recorded(x) for x in s]
+        out.append(record)
+    return out
+
+
 # Scores (D051, D075, D077).
 
 
@@ -549,7 +607,7 @@ def stats_h1(
             m: (
                 {
                     "auc": level(values["auc", m]),
-                    "log_loss": level(values["log_loss", m]),
+                    "log_loss": loss_level(values["log_loss", m]),
                     "mean_ratio": level(values["mean_ratio", m]),
                     "ece": stats.ece(y, p[m]),
                 }
@@ -558,7 +616,7 @@ def stats_h1(
             )
             for m in MODELS
         },
-        "log_loss_contrasts": reported(auc_specs(), log_loss_contrasts),
+        "log_loss_contrasts": loss_reported(auc_specs(), log_loss_contrasts),
         "ctr_auc": {k: levels(("ctr_auc", k)) for k in (ESMM, "ctr_deepfm")},
         "cvr_auc": {k: levels(("cvr_auc", k)) for k in (ESMM, "cvr_deepfm")},
         "esmm_pub": {
@@ -630,7 +688,8 @@ def int8_change(
                     p8 = model_score(scores, graphs, m, s, n, int8=True)
                     at = stats.auc(y, p8) if statistic == "auc" else stats.log_loss(y, p8)
                     seeds.append(at - float32_at_seed[statistic, m, s])
-            (found[m][statistic],) = reported([spec], [stats.difference(v8, v32, r8, r32)], [seeds])
+            report = loss_reported if statistic == "log_loss" else reported
+            (found[m][statistic],) = report([spec], [stats.difference(v8, v32, r8, r32)], [seeds])
     return found
 
 
@@ -936,20 +995,24 @@ def stats_pacing(
     campaign-day's utility times its campaign's draw count (D076). `not_computed` names the
     models S8 leaves without Go scores or replays (D074)."""
     computed = computed_models(not_computed)
-    keys, first = checked_replays(replays, computed)
-    draws = draws_of(rows)
-    samples = {CAMPAIGN_DAYS: draws.positions(first.campaign)}
 
     def run(model: str, seed: int, r: float, pacer: str, slices: int) -> ReplayKey:
         return (model, None if model == LR else seed, r, pacer, slices)
 
-    statistics = {
-        k: Statistic(CAMPAIGN_DAYS, total_function(replays[k].utility))
-        for k in keys
-        if k[1] in (None, 0)
-    }
-    values = evaluate(draws, samples, statistics, replicates)
-    total = {k: row_order_sum(replays[k].utility) for k in keys}
+    # With every model left without replays (S8), every contrast and item is not computed.
+    values: dict[Any, Values] = {}
+    total: dict[ReplayKey, float] = {}
+    if computed:
+        keys, first = checked_replays(replays, computed)
+        draws = draws_of(rows)
+        samples = {CAMPAIGN_DAYS: draws.positions(first.campaign)}
+        statistics = {
+            k: Statistic(CAMPAIGN_DAYS, total_function(replays[k].utility))
+            for k in keys
+            if k[1] in (None, 0)
+        }
+        values = evaluate(draws, samples, statistics, replicates)
+        total = {k: row_order_sum(replays[k].utility) for k in keys}
 
     def contrasts(
         specs: list[Spec], pairs: list[tuple[str, str, str, str, float]], slices: int
@@ -1100,6 +1163,7 @@ def check_results(record: Mapping[str, Any]) -> None:
         "h5",
         "int8",
         "stages",
+        "inputs",
     ]
     _keys(record, "results", top + (["labels"] if dry_run is True else []))
     _equal(record["format"], FORMAT, "format")
@@ -1113,7 +1177,7 @@ def check_results(record: Mapping[str, Any]) -> None:
             raise ResultsRefused(f"{key}: null in the dry run only, got {record[key]!r}")
     for key in ("commit", "cpu"):
         _kind(record[key], str, key)
-    for key in ("versions", "rows", "conditions"):
+    for key in ("versions", "rows", "conditions", "inputs"):
         _kind(record[key], dict, key)
     _kind(record["stages"], list, "stages")
     _check_h1(record["h1"], "h1")
@@ -1143,13 +1207,15 @@ def _keys(obj: Any, path: str, required: Sequence[str], optional: Sequence[str] 
 
 
 def _number(value: Any, path: str) -> None:
-    if value == NOT_COMPUTED:
+    if value in (NOT_COMPUTED, NOT_FINITE, INFINITY, MINUS_INFINITY, UNDEFINED):
         return
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ResultsRefused(f"{path}: expected a number or {NOT_COMPUTED!r}, got {value!r}")
 
 
 def _interval(value: Any, path: str) -> None:
+    if value == NOT_FINITE:
+        return
     if not isinstance(value, list) or len(value) != 2:
         raise ResultsRefused(f"{path}: expected [low, high], got {value!r}")
     for i, end in enumerate(value):

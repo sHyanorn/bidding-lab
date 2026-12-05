@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,12 +73,35 @@ func versionsMode(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(v)
+	info, _ := debug.ReadBuildInfo()
+	revision, modified := buildVCS(info)
+	raw, err := json.Marshal(map[string]string{
+		"go": v.Go, "onnxruntime_go": v.OnnxruntimeGo, "onnxruntime": v.Onnxruntime,
+		"library_sha256": v.LibrarySHA256, "vcs_revision": revision, "vcs_modified": modified,
+	})
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, string(raw))
 	return err
+}
+
+// buildVCS is the commit the binary was built from and whether its tree had changes, as `go
+// build` records them inside a git checkout; empty strings when the build recorded none. The
+// pipeline runs only a binary built at the commit it records (D092).
+func buildVCS(info *debug.BuildInfo) (revision, modified string) {
+	if info == nil {
+		return "", ""
+	}
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			revision = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	return revision, modified
 }
 
 // required parses the flags and refuses an empty value of any flag named.

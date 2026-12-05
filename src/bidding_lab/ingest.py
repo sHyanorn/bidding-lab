@@ -9,6 +9,8 @@ written. Opens only the files it is given.
 """
 
 import json
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,9 @@ from bidding_lab.versions import check_versions
 CHECKS = Path("records/checks.json")
 VOCABULARY = Path("records/vocabulary.json")
 ANCHOR_RESULTS = Path("results/anchor.json")
+PLAN_RECORD = Path("records/plan.json")
+READS = Path("records/reads.jsonl")
+MAIN_RESULTS = Path("results/main.json")
 
 LABELS: tables.Schema = (("click", "int8", ("n",)), ("ua_weight", "float64", ("n",)))
 # Per day: the names of D073's counts in the validation record (records/vocabulary.json
@@ -223,6 +228,48 @@ def registered_lambda(path: Path) -> float:
     return lam
 
 
+def entry_open(repo: Path) -> bool:
+    """HEAD is the commit of an R6 entry whose read has no results (D092): the last line of
+    `records/reads.jsonl` is an R6 entry, added by HEAD, and `results/main.json` holds no
+    results of it."""
+    path = repo / READS
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    last = json.loads(lines[-1]) if lines else {}
+    if last.get("read") != "R6":
+        return False
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+        return done.stdout.strip()
+
+    if git("log", "-1", "--format=%H", "--", str(READS)) != git("rev-parse", "HEAD"):
+        return False
+    results = repo / MAIN_RESULTS
+    return not (results.exists() and json.loads(results.read_text("utf-8")).get("read") == last)
+
+
+def check_like_m4(rows_dir: Path, m4_rows: Path, plan_record: Path) -> None:
+    """D073: the validation rows table equals M4's (`records/plan.json` `rows_table_sha256`)
+    column by column, by the SHA-256 each header lists."""
+    m4_header, m4_sha256 = tables.read_header(m4_rows)
+    recorded = json.loads(plan_record.read_text(encoding="utf-8"))["rows_table_sha256"]
+    if m4_sha256 != recorded:
+        raise ChecksumMismatch(
+            f"{m4_rows}: header SHA-256 {m4_sha256}; {plan_record} has {recorded}"
+        )
+
+    def columns(header: dict[str, Any]) -> list[tuple[Any, ...]]:
+        return [(c["name"], c["dtype"], c["shape"], c["sha256"]) for c in header["columns"]]
+
+    differ = [
+        a[0]
+        for a, b in zip(columns(tables.read_header(rows_dir)[0]), columns(m4_header), strict=True)
+        if a != b
+    ]
+    if differ:
+        raise CountsMismatch(f"D073: columns {differ} of {rows_dir} differ from M4's {m4_rows}")
+
+
 def run(
     repo: Path,
     role: Role,
@@ -232,6 +279,7 @@ def run(
     vocabularies_dir: Path,
     counts: Path,
     out_dir: Path,
+    m4_rows: Path | None = None,
 ) -> tuple[str, str]:
     """The step `ingest` of D074. Versions, then the file of days 0 to 21 against
     `records/checks.json`, the source against `source_sha256` and the vocabularies against
@@ -252,6 +300,12 @@ def run(
         found = sha256_file(source)
         if found != source_sha256:
             raise ChecksumMismatch(f"{source}: SHA-256 {found}; expected {source_sha256}")
+        recorded = {e["sha256"] for name, e in checks["files"].items() if name != DEV_FILE}
+        if found in recorded and not entry_open(repo):
+            raise ValueError(
+                f"{source} is the file of test days; it is read only after an R6 entry "
+                "(PREREGISTRATION 4 and 12)"
+            )
         paths.append(source)
         parquet.append(found)
     record = json.loads((repo / VOCABULARY).read_text(encoding="utf-8"))
@@ -262,7 +316,7 @@ def run(
         if role.name == "validation"
         else json.loads(counts.read_text(encoding="utf-8"))["days"]
     )
-    return ingest(
+    found_tables = ingest(
         role,
         paths,
         parquet,
@@ -273,3 +327,13 @@ def run(
         versions,
         out_dir,
     )
+    if role.name == "validation":
+        if m4_rows is None:
+            raise ValueError("the validation role checks its rows against M4's (D073)")
+        try:
+            check_like_m4(out_dir / f"rows-{role.name}", m4_rows, repo / PLAN_RECORD)
+        except CountsMismatch, ChecksumMismatch:
+            for name in ("rows", "labels"):
+                shutil.rmtree(out_dir / f"{name}-{role.name}")
+            raise
+    return found_tables

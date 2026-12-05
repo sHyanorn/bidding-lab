@@ -194,7 +194,10 @@ def statistics(
     elif stage == "stats-h3":
         y_bar = load(repo / pacing.CONFIG)["y_bar"]
         comparison = out_dir / pipeline.COMPARE_FILE
-        differ = comparison.exists() and load(comparison)["equal"] is False
+        compared = set(hy.MODELS) - set(python_nc) - set(go_nc)
+        if compared and not comparison.exists():
+            raise StepRefused(f"{comparison} is missing; the stage compare-scores ran")
+        differ = bool(compared) and load(comparison)["equal"] is False
         go = scores(GO, go_nc) if differ else None
         part = hy.stats_h3(
             rows, scores(PYTHON, python_nc), graphs, y_bar, replicates, python_nc, go, go_nc

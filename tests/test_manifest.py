@@ -58,11 +58,23 @@ def entry(path: Path, data: bytes) -> dict[str, Any]:
     return {"file": path.name, "bytes": len(data), "sha256": write(path, data)}
 
 
-def stage_lines(peak: int = GIB) -> list[dict[str, Any]]:
-    return [
-        {"stage": name, "status": "complete", "vm_hwm_bytes": peak, "processes": []}
-        for name in pipeline.STAGES
-    ]
+def stage_lines(peak: int = GIB, replicates: int = pipeline.REPLICATES) -> list[dict[str, Any]]:
+    """D074's stage lines; each statistics stage's process at `replicates`."""
+    lines = []
+    for name in pipeline.STAGES:
+        processes = []
+        if name in pipeline.STATISTICS:
+            argv = ["python", "-I", "-m", "bidding_lab.cli", "stage-stats", name]
+            processes = [{"argv": [*argv, "--replicates", str(replicates)], "exit_code": 0}]
+        line = {"stage": name, "status": "complete", "vm_hwm_bytes": peak, "exit_code": 0}
+        lines.append(line | {"processes": processes})
+    return lines
+
+
+def inputs(repo: Path) -> dict[str, str]:
+    """The SHA-256 of the records the pipeline reads, those the frozen set holds (D092)."""
+    paths = [p.as_posix() for p in pipeline.INPUT_RECORDS if (repo / p).exists()]
+    return {p: sha(repo / p) for p in paths}
 
 
 def frozen_set(root: Path) -> tuple[Path, Path, str]:
@@ -161,6 +173,7 @@ def frozen_set(root: Path) -> tuple[Path, Path, str]:
         "vocabulary.json": {"files": vocabulary, "y_bar": {"value": Y_BAR}},
         "plan.json": {"plans": plans},
         "checks.json": {"files": parquet},
+        "counts.json": {"days": []},
         "selection.json": {
             "records_commit": "b" * 40,
             "esmm": {"index": 38, "ctcvr_log_loss": 0.0559},
@@ -183,8 +196,20 @@ def frozen_set(root: Path) -> tuple[Path, Path, str]:
     write(repo / "docs" / "AMENDMENTS.md", "# Amendments\n")
     write(repo / "src" / "code.py", "x = 1\n")
     code = commit_all(repo, "Freeze")
-    write(repo / manifest.DRY_RUN, {"dry_run": True, "commit": code})
-    write(repo / manifest.REHEARSAL, {"commit": code, "stages": stage_lines()})
+    read = inputs(repo)
+    write(
+        repo / manifest.DRY_RUN,
+        {"dry_run": True, "commit": code, "stages": stage_lines(), "inputs": read},
+    )
+    rehearsal_record = {
+        "role": "test",
+        "commit": code,
+        "source": {"rows": manifest.REHEARSAL_ROWS},
+        "exit_code": 0,
+        "stages": stage_lines(),
+        "inputs": read,
+    }
+    write(repo / manifest.REHEARSAL, rehearsal_record)
     commit_all(repo, "Record the dry run and the rehearsal")
     return repo, data, registration
 
@@ -348,6 +373,18 @@ def rehearsal(
     return change
 
 
+def run_change(
+    path: Path, change: Callable[[dict[str, Any]], None]
+) -> Callable[[Path, Path], None]:
+    def apply(repo: Path, data: Path) -> None:
+        record = load(repo / path)
+        change(record)
+        write(repo / path, record)
+        commit_all(repo, f"Change {path}")
+
+    return apply
+
+
 def code_change(repo: Path, data: Path) -> None:
     write(repo / "src" / "code.py", "x = 2\n")
     commit_all(repo, "Change the code")
@@ -394,6 +431,42 @@ REFUSALS: dict[str, tuple[Callable[[Path, Path], None], str]] = {
     "a rehearsal stage over the limit": (rehearsal(GIB, "over memory limit"), "over memory limit"),
     "a rehearsal without a stage": (rehearsal(GIB, drop=4), "stages"),
     "code changed since the runs": (code_change, "code differs"),
+    "a rehearsal of fewer rows": (
+        run_change(manifest.REHEARSAL, lambda r: r["source"].update(rows=40_000)),
+        "rows",
+    ),
+    "a rehearsal of the validation role": (
+        run_change(manifest.REHEARSAL, lambda r: r.update(role="validation")),
+        "role",
+    ),
+    "a rehearsal that stopped": (
+        run_change(manifest.REHEARSAL, lambda r: r.update(exit_code=3)),
+        "exit code",
+    ),
+    "a rehearsal at 20 replicates": (
+        run_change(manifest.REHEARSAL, lambda r: r.update(stages=stage_lines(replicates=20))),
+        "20 replicates",
+    ),
+    "a dry run at 20 replicates": (
+        run_change(manifest.DRY_RUN, lambda r: r.update(stages=stage_lines(replicates=20))),
+        "20 replicates",
+    ),
+    "a dry run with a stage over the limit": (
+        run_change(manifest.DRY_RUN, lambda r: r["stages"][1].update(status="over memory limit")),
+        "over memory limit",
+    ),
+    "a dry run with a stage that exited 3": (
+        run_change(manifest.DRY_RUN, lambda r: r["stages"][4].update(exit_code=3)),
+        "exit code 3",
+    ),
+    "a record read by the runs changed since": (
+        record_change("pacing.json", lambda r: r.update(note="changed after the runs")),
+        "changed since it ran",
+    ),
+    "a run that names no inputs": (
+        run_change(manifest.DRY_RUN, lambda r: r.update(inputs={})),
+        "not named",
+    ),
     "ȳ differing from the configuration's": (
         record_change("vocabulary.json", lambda r: r["y_bar"].update(value=0.0133)),
         "ȳ",

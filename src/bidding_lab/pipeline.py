@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import bidding_lab
 from bidding_lab import design, guard, pacing, serving, synthetic, tables
 from bidding_lab import hypotheses as hy
 from bidding_lab.anchor import utc_now, write_json
@@ -271,6 +272,21 @@ COUNTS = Path("records/counts.json")
 SELECTION = Path("records/selection.json")
 ANCHOR_RESULTS = Path("results/anchor.json")
 DRY_RUN = Path("records/dry-run.json")
+VOCABULARY = Path("records/vocabulary.json")
+# Every file of the repository the pipeline's processes read; the results name each by SHA-256,
+# and `manifest` and `read-main` refuse when one has changed since (D092). The test role also
+# reads `records/dry-run.json` when it exists.
+INPUT_RECORDS = (
+    CHECKS,
+    VOCABULARY,
+    COUNTS,
+    SELECTION,
+    serving.EXPORTS,
+    pacing.PACING,
+    pacing.PLAN_RECORD,
+    pacing.CONFIG,
+    ANCHOR_RESULTS,
+)
 # Kinds of tables S8 can leave a model without (D074): Python's float32 scores (H1 to H3), Go's
 # scores and replays (H4, H5), int8 scores (the int8 change).
 PYTHON, GO, INT8 = "python", "go", "int8"
@@ -383,6 +399,33 @@ def checked_inputs(setup: Setup) -> tuple[hy.Graphs, dict[str, Any], str]:
     return graphs, selected, source_sha256(setup)
 
 
+def input_hashes(repo: Path, role: Role) -> dict[str, str]:
+    """The SHA-256 of every repository file the pipeline reads, by path (D092)."""
+    paths = [*INPUT_RECORDS, *([DRY_RUN] if role == TEST and (repo / DRY_RUN).exists() else [])]
+    return {p.as_posix(): sha256_file(repo / p) for p in paths}
+
+
+def check_code(repo: Path, commit: str, go: dict[str, str]) -> None:
+    """D092: the Go command was built at `commit` from an unchanged tree, as `replay versions`
+    prints it, and the `bidding_lab` this process imports, and every child imports with
+    `python -I`, is the repository's `src/bidding_lab`."""
+    built = (go.get("vcs_revision"), go.get("vcs_modified"))
+    if built != (commit, "false"):
+        raise InputRefused(f"the Go command was built at {built}; expected ({commit}, false)")
+    expected = (repo / "src" / "bidding_lab").resolve()
+    child = subprocess.run(
+        [sys.executable, "-I", "-c", "import bidding_lab; print(bidding_lab.__file__)"],
+        capture_output=True,
+        text=True,
+    )
+    found = {
+        Path(bidding_lab.__file__).resolve().parent,
+        Path(child.stdout.strip()).resolve().parent,
+    }
+    if child.returncode != 0 or found != {expected}:
+        raise InputRefused(f"the code that runs is {sorted(map(str, found))}, not {expected}")
+
+
 def go_versions(setup: Setup) -> dict[str, str]:
     """The Go command's checks of D070, as `replay versions` prints them."""
     done = subprocess.run(
@@ -444,6 +487,9 @@ class Pipeline:
 
     def ingest(self, source_sha256: str) -> list[Process]:
         s = self.setup
+        # The validation role's rows table must equal M4's column by column (D073).
+        m4 = s.data_dir / pacing.M4_DIR / pacing.ROWS_TABLE
+        m4_rows: tuple[str | Path, ...] = ("--m4-rows", m4) if s.role == VALIDATION else ()
         argv = python_step(
             "stage-ingest",
             "--repo",
@@ -462,6 +508,7 @@ class Pipeline:
             s.counts or s.repo / COUNTS,
             "--out-dir",
             self.out,
+            *m4_rows,
         )
         return [Process(argv, outputs=(self.rows, self.labels))]
 
@@ -669,6 +716,8 @@ def run(
     versions = check_versions()
     graphs, selected, source = checked_inputs(setup)
     go = go_versions(setup)
+    check_code(setup.repo, setup.commit, go)
+    inputs = input_hashes(setup.repo, setup.role)
     setup.out_dir.mkdir(parents=True)
     for directory in (*SCORES_DIRS.values(), REPLAYS_DIR, REPLAY_RECORDS_DIR):
         (setup.out_dir / directory).mkdir()
@@ -685,9 +734,13 @@ def run(
         code = p.stage(name, processes())
         if code is not None:
             return code, None
-    _, skipped = p.compared()
+    if input_hashes(setup.repo, setup.role) != inputs:
+        raise InputRefused("a record the pipeline reads changed while it ran")
+    compared, skipped = p.compared()
     compare_file = setup.out_dir / COMPARE_FILE
-    comparison = load(compare_file) if compare_file.exists() else {}
+    if compared and not compare_file.exists():
+        raise InputRefused(f"{COMPARE_FILE} is missing after the stage compare-scores")
+    comparison = load(compare_file) if compared else {}
     parts = {stage: load(setup.out_dir / f"{stage}.json") for stage in STATISTICS}
     dry_run = setup.role == VALIDATION
     found = hy.hypotheses(parts, None if dry_run else validation_ratio(setup.repo))
@@ -711,6 +764,7 @@ def run(
         "scores_comparison": {**comparison, "not_computed": skipped},
         **{key: found[key] for key in ("h1", "h2", "h3", "h4", "h5", "int8")},
         "stages": read_stage_lines(setup.out_dir),
+        "inputs": inputs,
     }
     if dry_run:
         results["labels"] = hy.DRY_RUN_LABELS
@@ -732,6 +786,12 @@ def clean_head(repo: Path) -> str:
     if dirty:
         raise InputRefused(f"the working tree is not clean:\n{dirty}")
     return git("rev-parse", "HEAD").strip()
+
+
+def still(repo: Path, commit: str) -> None:
+    """The tree is still clean at `commit`, so the record names the code that ran (D092)."""
+    if clean_head(repo) != commit:
+        raise InputRefused(f"HEAD moved from {commit} while the pipeline ran")
 
 
 def dry_run(
@@ -762,6 +822,7 @@ def dry_run(
     if results is None:
         return code
     hy.check_results(results)
+    still(repo, commit)
     write_json(repo / out, results)
     return code
 
@@ -805,15 +866,19 @@ def rehearse(
         replicates=replicates,
         source_sha256=sha256,
     )
+    inputs = input_hashes(repo, TEST)
     code, _ = run(setup)
+    still(repo, commit)
     record = {
         "format": "bidding-lab rehearsal 1",
         "role": TEST.name,
         "commit": commit,
         "cpu": cpu_model(),
         "source": {"rows": rows, "sha256": sha256, "days": days},
+        "replicates": replicates,
         "exit_code": code,
         "stages": read_stage_lines(out_dir),
+        "inputs": inputs,
     }
     write_json(repo / out, record)
     return code

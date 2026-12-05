@@ -108,7 +108,8 @@ func TestVersionsModePrintsOneLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"go": goVersion, "onnxruntime_go": ortModuleVersion,
-		"onnxruntime": ortVersion, "library_sha256": librarySHA256}
+		"onnxruntime": ortVersion, "library_sha256": librarySHA256, "vcs_revision": "",
+		"vcs_modified": ""} // a test binary records no VCS settings
 	if !maps.Equal(printed, want) || strings.Count(out.String(), "\n") != 1 {
 		t.Errorf("printed %q", out.String())
 	}
@@ -122,6 +123,23 @@ func TestVersionsModePrintsOneLine(t *testing.T) {
 	}
 	if versionsMode(nil, &out) == nil {
 		t.Error("accepted no --library")
+	}
+}
+
+// TestBuildVCS reads the revision and the modified flag that go build records (D092).
+func TestBuildVCS(t *testing.T) {
+	info := &debug.BuildInfo{Settings: []debug.BuildSetting{
+		{Key: "GOAMD64", Value: "v1"}, {Key: "vcs.revision", Value: "abc123"},
+		{Key: "vcs.modified", Value: "true"},
+	}}
+	if r, m := buildVCS(info); r != "abc123" || m != "true" {
+		t.Errorf("buildVCS: %q %q", r, m)
+	}
+	if r, m := buildVCS(&debug.BuildInfo{}); r != "" || m != "" {
+		t.Errorf("no settings: %q %q", r, m)
+	}
+	if r, m := buildVCS(nil); r != "" || m != "" {
+		t.Errorf("no build information: %q %q", r, m)
 	}
 }
 

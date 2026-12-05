@@ -48,6 +48,9 @@ class Read:
         monkeypatch.setattr(manifest, "check_versions", lambda: {"python": "test"})
         monkeypatch.setattr(manifest, "check_results", lambda record: None)
         monkeypatch.setattr(reads, "check_versions", lambda: {"python": "test"})
+        # The code checks of D092 and the results check have tests of their own below.
+        monkeypatch.setattr(pipeline, "check_code", lambda repo, commit, go: None)
+        monkeypatch.setattr(reads, "check_results", lambda record: None)
         self.repo, self.data, registration = frozen_set(root)
         monkeypatch.setattr(reads, "REGISTRATION_COMMIT", registration)
         write_manifest(self.repo, self.data, root / "copy")
@@ -369,3 +372,29 @@ def test_read_main_command(
     assert "exit 0" in capsys.readouterr().out
     with pytest.raises(ReadRefused, match="has an entry for R6"):
         cli.main(argv)
+
+
+def test_code_other_than_the_commits_is_refused_before_the_entry(
+    r6: Read, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D092: a Go command built at another commit, or Python code from another tree."""
+
+    def refuse(repo: Path, commit: str, go: dict[str, str]) -> None:
+        raise pipeline.InputRefused(f"the Go command was built at another commit than {commit}")
+
+    monkeypatch.setattr(pipeline, "check_code", refuse)
+    spy = Spy(r6.repo)
+    with pytest.raises(ReadRefused, match="another commit"):
+        r6.run(spy)
+    assert spy.calls == [] and [e["read"] for e in read_entries(r6.repo)] == ["R4"]
+
+
+def test_results_without_every_key_are_not_committed(
+    r6: Read, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bidding_lab import hypotheses
+
+    monkeypatch.setattr(reads, "check_results", hypotheses.check_results)
+    with pytest.raises(hypotheses.ResultsRefused):
+        r6.run(Spy(r6.repo))
+    assert subject(r6.repo) == ENTRY and not (r6.repo / reads.MAIN_RESULTS).exists()

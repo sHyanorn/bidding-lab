@@ -6,6 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+import bidding_lab
 from bidding_lab import guard, pipeline, tables
 from bidding_lab import hypotheses as hy
 
@@ -291,3 +294,29 @@ def test_the_stage_names_are_those_of_d074() -> None:
         "stats-pacing",
     )
     assert pipeline.STAGES[5:] == pipeline.STATISTICS
+
+
+def test_the_code_check_wants_the_commits_binary_and_this_checkout(tmp_path: Path) -> None:
+    """D092: `replay versions` must name the run's commit and an unchanged tree, and this
+    process and its children must import `bidding_lab` from the repository's `src`."""
+    repo = Path(bidding_lab.__file__).resolve().parents[2]
+    commit = "c" * 40
+    built = {"vcs_revision": commit, "vcs_modified": "false"}
+    pipeline.check_code(repo, commit, built)
+    for go in ({**built, "vcs_revision": "d" * 40}, {**built, "vcs_modified": "true"}, {}):
+        with pytest.raises(pipeline.InputRefused, match="built at"):
+            pipeline.check_code(repo, commit, go)
+    with pytest.raises(pipeline.InputRefused, match="the code that runs"):
+        pipeline.check_code(tmp_path, commit, built)
+
+
+def test_the_inputs_name_every_record_the_pipeline_reads(tmp_path: Path) -> None:
+    for path in pipeline.INPUT_RECORDS:
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(path.as_posix(), encoding="utf-8")
+    found = pipeline.input_hashes(tmp_path, pipeline.VALIDATION)
+    assert sorted(found) == sorted(p.as_posix() for p in pipeline.INPUT_RECORDS)
+    assert "records/dry-run.json" not in pipeline.input_hashes(tmp_path, pipeline.TEST)
+    (tmp_path / pipeline.DRY_RUN).write_text("{}", encoding="utf-8")
+    assert "records/dry-run.json" in pipeline.input_hashes(tmp_path, pipeline.TEST)
+    assert "records/dry-run.json" not in pipeline.input_hashes(tmp_path, pipeline.VALIDATION)

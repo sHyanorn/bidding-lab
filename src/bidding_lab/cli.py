@@ -249,6 +249,7 @@ def pipeline_command(args: argparse.Namespace) -> int:
             args.vocabularies,
             args.counts,
             args.out_dir,
+            args.m4_rows,
         )
         print(json.dumps({"rows": written[0], "labels": written[1]}))
         return 0
@@ -460,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--vocabularies", type=Path, required=True)
     p.add_argument("--counts", type=Path, required=True, help="count record of the test role")
     p.add_argument("--out-dir", type=Path, required=True)
+    p.add_argument("--m4-rows", type=Path, help="validation role: M4's rows table (D073)")
     p = commands.add_parser("stage-compare", help="pipeline step: Go's scores against Python's")
     p.add_argument("--repo", type=Path, required=True)
     p.add_argument("--rows", type=Path, required=True)

@@ -20,6 +20,7 @@ from typing import Any
 from bidding_lab import anchor, pipeline
 from bidding_lab.checks import DEV_FILE, TEST_FILE, output_paths
 from bidding_lab.data import ChecksumMismatch
+from bidding_lab.hypotheses import check_results
 from bidding_lab.manifest import ManifestRefused, check_manifest
 from bidding_lab.versions import check_versions
 
@@ -255,11 +256,15 @@ def main_read(
     except ManifestRefused as error:
         raise ReadRefused(str(error)) from None
     files = check_files(repo, data_dir)
-    go_versions(replay, library)
+    go = go_versions(replay, library)
+    code_commit = git(repo, "rev-parse", "HEAD").strip()
+    try:
+        pipeline.check_code(repo, code_commit, go)
+    except pipeline.InputRefused as error:
+        raise ReadRefused(str(error)) from None
     out_dir = data_dir / MAIN_OUT
     if earlier is None and out_dir.exists():
         raise ReadRefused(f"{out_dir} exists before the first main read")
-    code_commit = git(repo, "rev-parse", "HEAD").strip()
     entry: dict[str, Any] = {
         "read": MAIN_READ,
         "utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -286,6 +291,9 @@ def main_read(
     )
     code, results = (runner or pipeline.run)(setup, entry, entry_commit, manifest_sha256)
     if results is not None:
+        # D092: every key of D075, and the tree still at the entry, before anything is committed.
+        check_results(results)
+        pipeline.still(repo, entry_commit)
         anchor.write_json(repo / MAIN_RESULTS, results)
         commit(repo, MAIN_RESULTS, f"Record the results of the main read ({MAIN_READ})")
         read_only(out_dir)

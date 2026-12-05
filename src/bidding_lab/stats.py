@@ -205,8 +205,10 @@ class Contrast:
 def difference(
     first: float, second: float, first_replicates: FloatArray, second_replicates: FloatArray
 ) -> Contrast:
-    """The absolute contrast `first - second`: every AUC contrast (PREREGISTRATION 5)."""
-    return Contrast(first - second, first_replicates - second_replicates)
+    """The absolute contrast `first - second`: every AUC contrast (PREREGISTRATION 5). Two
+    infinite log losses give NaN, which D084 records as undefined."""
+    with np.errstate(invalid="ignore"):
+        return Contrast(first - second, first_replicates - second_replicates)
 
 
 def utility_contrast(

@@ -2,6 +2,8 @@
 
 import json
 import math
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +24,7 @@ DAY = 86_400
 COMMIT = "c0" * 20
 OUTSIDE = 777  # a cat1 value of test day 23 only
 EDGE = 888  # cat2 of the rows at the bucket edges
+ENTRY_OPEN = ingest.entry_open  # the autouse fixture replaces it; its own test uses this
 # time_since_last_click at METHODS 4's edges; 1 - 2^-53 rounds 1 + t up to 2.
 EDGES = [-1.0, 0.0, 1 - 2**-53, 1.0, 2.0, 3.0, *(2.0**k - 1 for k in range(3, 25)), 2.0**22, 2**23]
 
@@ -63,7 +66,14 @@ def study(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     rows.sort(key=lambda r: int(r["timestamp"]))
     patch = pytest.MonkeyPatch()
     patch.setattr(features, "check_versions", lambda: {"python": "test"})
+    patch.setattr(pacing, "check_versions", lambda: {"python": "test"})
     data, repo = synthetic.study_data(root, rows, {"python": "test"}, COMMIT)
+    m4 = data / pacing.M4_DIR / pacing.ROWS_TABLE
+    records = repo / "records"
+    pacing.validation_rows(
+        data, records / "checks.json", records / "vocabulary.json", data / "features", m4
+    )
+    anchor.write_json(records / "plan.json", {"rows_table_sha256": tables.read_header(m4)[1]})
     patch.undo()
     kept = [{**DEFAULTS, **r} for r in rows if int(r["timestamp"]) < 29 * DAY]
     return {"root": root, "data": data, "repo": repo, "rows": kept}
@@ -71,8 +81,10 @@ def study(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 @pytest.fixture(autouse=True)
 def same_versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registered versions, and an open R6 entry, whose gate has a test of its own."""
     for module in (ingest, pacing):
         monkeypatch.setattr(module, "check_versions", lambda: {"python": "test"})
+    monkeypatch.setattr(ingest, "entry_open", lambda repo: True)
 
 
 def held_out(study: dict[str, Any]) -> Path:
@@ -93,6 +105,7 @@ def run(study: dict[str, Any], role: Any, out: Path, **change: Any) -> tuple[str
         "vocabularies_dir": data / "features",
         "counts": study["repo"] / "records" / "counts.json",
         "out_dir": out,
+        "m4_rows": data / pacing.M4_DIR / pacing.ROWS_TABLE if role is VALIDATION else None,
     }
     return ingest.run(**(values | change))
 
@@ -125,6 +138,7 @@ def main_role(study: dict[str, Any], tmp_path_factory: pytest.TempPathFactory) -
     out = tmp_path_factory.mktemp("test-role")
     patch = pytest.MonkeyPatch()
     patch.setattr(ingest, "check_versions", lambda: {"python": "test"})
+    patch.setattr(ingest, "entry_open", lambda repo: True)
     run(study, TEST, out)
     patch.undo()
     return out
@@ -161,9 +175,11 @@ def test_an_index_from_0_fails_the_known_answer(
         return np.maximum(encode(values, vocabulary) - 1, 0)
 
     monkeypatch.setattr(ingest, "encode", from_0)
-    run(study, VALIDATION, tmp_path / "broken")
-    found, m4 = read_rows(tmp_path / "broken" / "rows-validation"), m4_rows(study, tmp_path / "m4")
-    assert not np.array_equal(found.columns["x"], m4.columns["x"])
+    out = tmp_path / "broken"
+    out.mkdir()
+    with pytest.raises(CountsMismatch, match=r"D073: columns \['x'\]"):
+        run(study, VALIDATION, out)
+    assert list(out.iterdir()) == []
 
 
 def test_the_rows_meta_names_the_source_and_the_vocabularies(
@@ -370,3 +386,42 @@ def test_the_rehearsal_source_is_ingested_with_its_own_counts(
     assert (x > 0).all()  # every value inside its vocabulary
     labels = read_labels(tmp_path / "labels-test")
     assert labels.meta["normaliser_days"] == [0, 28] and labels.columns["ua_weight"].sum() > 0
+
+
+def test_the_test_file_is_read_only_after_an_r6_entry(
+    study: dict[str, Any], tmp_path: Path
+) -> None:
+    """D092: the test role refuses the file of test days of `records/checks.json` unless HEAD is
+    the commit of an R6 entry without results."""
+    repo = tmp_path / "repo"
+    shutil.copytree(study["repo"], repo)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.name", "Synthetic")
+    git("config", "user.email", "synthetic")
+    git("add", "-A")
+    git("commit", "-q", "-m", "records")
+    assert ENTRY_OPEN(repo) is False
+    reads = repo / "records" / "reads.jsonl"
+    entry = {"read": "R6", "utc": "2026-12-06T00:00:00Z"}
+    reads.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    assert ENTRY_OPEN(repo) is False  # not committed
+    git("add", "-A")
+    git("commit", "-q", "-m", "entry")
+    assert ENTRY_OPEN(repo) is True
+    anchor.write_json(repo / "results" / "main.json", {"read": entry})
+    git("add", "-A")
+    git("commit", "-q", "-m", "results")
+    assert ENTRY_OPEN(repo) is False
+
+
+def test_the_test_role_refuses_the_test_file_without_an_entry(
+    study: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ingest, "entry_open", lambda repo: False)
+    with pytest.raises(ValueError, match="only after an R6 entry"):
+        run(study, TEST, tmp_path)
+    assert list(tmp_path.iterdir()) == []

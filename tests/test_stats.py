@@ -319,11 +319,17 @@ def test_a_family_of_its_registered_size_counts_each_missing_contrast_with_p_1()
         family(contrasts, seeds, size=1)
 
 
-def test_the_weight_functions_equal_the_statistics() -> None:
+def test_the_weight_functions_equal_the_statistics_on_repeated_rows() -> None:
+    """D045: whole-number weights give the statistic of the rows repeated by their counts."""
     y, p = tied_rows(1_000, 17)
     w = np.random.default_rng(18).integers(0, 3, 1_000).astype(np.float64)
-    assert log_loss_function(y, p)(w) == log_loss(y, p, w)
-    assert mean_ratio_function(y, p)(w) == mean_ratio(y, p, w)
+    rows = np.repeat(np.arange(1_000), w.astype(np.int64))
+    q = p.astype(np.float64)
+    with np.errstate(divide="ignore"):
+        loss = -np.mean(np.where(y[rows] == 1, np.log(q[rows]), np.log1p(-q[rows])))
+    assert log_loss_function(y, p)(w) == pytest.approx(loss, rel=1e-12)
+    ratio = np.mean(q[rows]) / np.mean(y[rows])
+    assert mean_ratio_function(y, p)(w) == pytest.approx(ratio, rel=1e-12)
     assert log_loss_function(y, p)(None) == log_loss(y, p)
 
 

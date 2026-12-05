@@ -187,6 +187,7 @@ def results(dry_run: bool, go: bool = False) -> dict[str, Any]:
         "h5": h5(),
         "int8": int8(),
         "stages": [],
+        "inputs": {"records/pacing.json": "p" * 64},
     }
     if dry_run:
         record["labels"] = "dry run, no label (PREREGISTRATION 4)"
@@ -219,7 +220,7 @@ def test_a_results_file_with_every_key_of_d075_passes(dry_run: bool, go: bool) -
 def test_each_missing_key_is_refused() -> None:
     record = results(dry_run=False, go=True)
     # Keys inside the pipeline's own objects are the pipeline's (D074, D075).
-    pipeline = {"read", "versions", "rows", "conditions", "scores_comparison", "stages"}
+    pipeline = {"read", "versions", "rows", "conditions", "scores_comparison", "stages", "inputs"}
     paths = [
         p for p in key_paths(record) if p[-1] != "go_scores" and not (p[0] in pipeline and p[1:])
     ]
@@ -680,6 +681,194 @@ def check_h5_with_dual() -> None:
         assert c["value"] == a.totals["utility"] / b.totals["utility"] - 1
 
 
+# Reported items by hand (fix round of the M5 review: each check fails under the one-line
+# variants listed beside it in the delivery).
+
+
+def approx(x: float) -> Any:
+    return pytest.approx(x, rel=1e-12, abs=1e-12)
+
+
+def check_h1_reported_items() -> None:
+    """CTR AUC against `click`, CVR AUC on clicked rows, ESMM-pub with CTR-DeepFM's `p`, log loss
+    contrasts, ECE on raw scores, per-day AUCs and contrasts."""
+    h1 = hy.stats_h1(ROWS, SCORES, GRAPHS, 2)["h1"]
+    y, click = ROWS.y, ROWS.click
+    clicked = click == 1
+    esmm0, ctr0, cvr0 = (GRAPHS.file(k, 0) for k in ("esmm", "ctr-deepfm", "cvr-deepfm"))
+    pctr, pcvr = SCORES[esmm0]["pctr"], SCORES[esmm0]["pcvr"]
+    ctr_p, cvr_p = SCORES[ctr0]["p"], SCORES[cvr0]["p"]
+    assert h1["ctr_auc"]["esmm"]["value"] == approx(roc_auc_score(click, pctr))
+    assert h1["ctr_auc"]["ctr_deepfm"]["value"] == approx(roc_auc_score(click, ctr_p))
+    assert h1["cvr_auc"]["esmm"]["value"] == approx(roc_auc_score(y[clicked], pcvr[clicked]))
+    expected = roc_auc_score(y[clicked], cvr_p[clicked])
+    assert h1["cvr_auc"]["cvr_deepfm"]["value"] == approx(expected)
+    pub = (pcvr * ctr_p).astype(np.float32)
+    assert h1["esmm_pub"]["auc"]["value"] == approx(roc_auc_score(y, pub))
+
+    def loss(p: F32) -> float:
+        q = p.astype(np.float64)
+        return float(-np.mean(np.where(y == 1, np.log(q), np.log1p(-q))))
+
+    for c, (a, b) in zip(h1["log_loss_contrasts"], hy.PAIRS, strict=True):
+        assert c["value"] == approx(loss(raw(a, 0)) - loss(raw(b, 0)))
+    for m in hy.MODELS:
+        assert h1["models"][m]["ece"] == stats.ece(y, raw(m, 0))
+    day = ROWS.timestamp // DAY
+    for entry in h1["per_day"]:
+        mask = day == entry["day"]
+        auc = {m: roc_auc_score(y[mask], raw(m, 0)[mask]) for m in hy.MODELS}
+        assert entry["auc"] == {m: approx(auc[m]) for m in hy.MODELS}
+        for c, (a, b) in zip(hy.auc_specs(), hy.PAIRS, strict=True):
+            assert entry["contrasts"][c.name] == approx(auc[a] - auc[b])
+
+
+def check_h2_pctr_against_click() -> None:
+    h2 = hy.stats_h2(ROWS, SCORES, GRAPHS, 2)["h2"]
+    click = ROWS.click.astype(np.float64)
+    for key, graph, output in (("esmm", "esmm", "pctr"), ("ctr_deepfm", "ctr-deepfm", "p")):
+        p = SCORES[GRAPHS.file(graph, 0)][output].astype(np.float64)
+        expected = (row_order_sum(p) / p.size) / (row_order_sum(click) / click.size)
+        assert h2["pctr_mean_ratios"][key]["value"] == approx(expected)
+
+
+def hand_calibrated(p: F32) -> FloatArray:
+    """D051's `(p * ybar) / m_d`, `m_d` the row-order mean of the day's scores, by a loop."""
+    day = (ROWS.timestamp // DAY).tolist()
+    q = p.astype(np.float64).tolist()
+    sums: dict[int, float] = {}
+    counts: dict[int, int] = {}
+    for d, x in zip(day, q, strict=True):
+        sums[d] = sums.get(d, 0.0) + x
+        counts[d] = counts.get(d, 0) + 1
+    return np.array([(x * Y_BAR) / (sums[d] / counts[d]) for d, x in zip(day, q, strict=True)])
+
+
+def hand_utility(beta: str, a: FloatArray, p: FloatArray, mask: Any = slice(None)) -> float:
+    r = ROWS
+    if beta == "inf":
+        u = utility.empirical_utility(a[mask], r.cpo[mask], r.cost[mask], p[mask])
+    else:
+        u = utility.expected_utility(a[mask], r.cpo[mask], r.cost[mask], p[mask], anchor.BETA)
+    return row_order_sum(u)
+
+
+def check_h3_by_hand(scores: Any = SCORES, go: Any = None) -> None:
+    """`U_LC` of calibrated bids at both beta, F2 at beta = 1000 and the beta = infinity
+    contrasts with their seed values, raw bids, `U_A` with `ua_weight`, win rates of calibrated
+    bids, and per-day `U_LC` at beta = 1000 with each day's contrast form."""
+    h3 = hy.stats_h3(ROWS, scores, GRAPHS, Y_BAR, 2, go_scores=go)["h3"]
+    a_lc = ROWS.y.astype(np.float64)
+
+    def score(source: Any, m: str, s: int) -> F32:
+        found: F32
+        if m == "lr":
+            found = source[GRAPHS.file("lr", None)]["p"]
+        elif m == "esmm":
+            found = source[GRAPHS.file("esmm", s)]["pctcvr"]
+        else:
+            ctr = source[GRAPHS.file("ctr-deepfm", s)]["p"]
+            found = (ctr * source[GRAPHS.file("cvr-deepfm", s)]["p"]).astype(np.float32)
+        return found
+
+    cal = {m: hand_calibrated(score(scores, m, 0)) for m in hy.MODELS}
+    for m in hy.MODELS:
+        raw_p = score(scores, m, 0).astype(np.float64)
+        n_won = np.count_nonzero(ROWS.cpo * cal[m] > ROWS.cost)
+        assert h3["win_rates"][m] == n_won / ROWS.y.size
+        for beta in hy.BETAS:
+            u = h3["utilities"][m][beta]["value"]
+            assert u == approx(hand_utility(beta, a_lc, cal[m]))
+            assert h3["raw"][beta]["utilities"][m]["value"] == approx(
+                hand_utility(beta, a_lc, raw_p)
+            )
+            assert h3["u_a"][beta]["utilities"][m]["value"] == approx(
+                hand_utility(beta, ROWS.ua_weight, cal[m])
+            )
+
+    def seeds(source: Any, m: str, beta: str) -> list[float]:
+        return [
+            hand_utility(beta, a_lc, hand_calibrated(score(source, m, 0 if m == "lr" else s)))
+            for s in hy.SEEDS
+        ]
+
+    for key, beta, source in (("family", "1000", scores), ("beta_inf", "inf", scores)):
+        for c, (a, b) in zip(h3[key], hy.PAIRS, strict=True):
+            ua, ub = seeds(source, a, beta), seeds(source, b, beta)
+            assert c["value"] == approx(hy.contrast_value(ua[0], ub[0]))
+            assert c["seeds"] == [
+                approx(hy.contrast_value(x, z)) for x, z in zip(ua, ub, strict=True)
+            ]
+    if go is not None:
+        for c, (a, b) in zip(h3["go_scores"]["beta_inf"], hy.PAIRS, strict=True):
+            ua, ub = seeds(go, a, "inf"), seeds(go, b, "inf")
+            assert c["seeds"] == [
+                approx(hy.contrast_value(x, z)) for x, z in zip(ua, ub, strict=True)
+            ]
+    day = ROWS.timestamp // DAY
+    relative = 0
+    for entry in h3["per_day"]:
+        mask = day == entry["day"]
+        u = {m: hand_utility("1000", a_lc, cal[m], mask) for m in hy.MODELS}
+        assert entry["utilities"] == {m: approx(u[m]) for m in hy.MODELS}
+        for c, (a, b) in zip(hy.utility_specs(), hy.PAIRS, strict=True):
+            assert entry["contrasts"][c.name] == approx(hy.contrast_value(u[a], u[b]))
+            relative += u[b] > 0
+    assert relative > 0  # some day's contrast is relative, so the form is tested
+
+
+def check_h3_go_scores_seeds() -> None:
+    """Go's scores, differing from Python's at seed 2, give `go_scores`' seed values."""
+    go = copy.deepcopy(SCORES)
+    for kind, output in (("esmm", "pctcvr"), ("ctr-deepfm", "p")):
+        column = go[GRAPHS.file(kind, 2)][output]
+        go[GRAPHS.file(kind, 2)][output] = (column[::-1] * np.float32(0.5)).copy()
+    check_h3_by_hand(go=go)
+
+
+def check_pacing_by_hand() -> None:
+    """F3's and F4's seed values from each seed's own replay, the 96-slice contrasts from the
+    96-slice replays, H5's `pid` contrasts from the `pid` replays."""
+    out = hy.stats_pacing(ROWS, REPLAYS, REPLICATES)
+
+    def total(m: str, s: int, r: float, pacer: str, slices: int) -> float:
+        replay = REPLAYS[m, None if m == "lr" else s, r, pacer, slices]
+        return float(replay.totals["utility"])
+
+    for c in out["h4"]["family"]:
+        if c["model"] == "lr":
+            continue
+        expected = [
+            hy.contrast_value(
+                total(c["model"], s, c["r"], c["first"], 24),
+                total(c["model"], s, c["r"], c["second"], 24),
+            )
+            for s in hy.SEEDS
+        ]
+        assert c["seeds"] == [approx(x) for x in expected]
+    for c in out["h5"]["family"]:
+        expected = [
+            hy.contrast_value(
+                total(c["first"], s, c["r"], "dual", 24), total(c["second"], s, c["r"], "dual", 24)
+            )
+            for s in hy.SEEDS
+        ]
+        assert c["seeds"] == [approx(x) for x in expected]
+    for c in out["h4"]["slices_96"]:
+        assert c["slices"] == 96
+        if "model" in c:
+            first = total(c["model"], 0, c["r"], c["first"], 96)
+            second = total(c["model"], 0, c["r"], c["second"], 96)
+        else:
+            first = total(c["first"], 0, c["r"], c["pacer"], 96)
+            second = total(c["second"], 0, c["r"], c["pacer"], 96)
+        assert c["value"] == approx(hy.contrast_value(first, second))
+    for c in out["h5"]["pid"]:
+        first = total(c["first"], 0, c["r"], "pid", 24)
+        second = total(c["second"], 0, c["r"], "pid", 24)
+        assert c["pacer"] == "pid" and c["value"] == approx(hy.contrast_value(first, second))
+
+
 CHECKS = {
     "auc on raw scores": check_auc_on_raw_scores,
     "prod seeds paired": check_prod_seeds_paired,
@@ -691,6 +880,11 @@ CHECKS = {
     "one form": check_one_form_for_every_replicate,
     "h2 denominator": check_h2_denominator,
     "h5 with dual": check_h5_with_dual,
+    "h1 reported items": check_h1_reported_items,
+    "h2 pctr against click": check_h2_pctr_against_click,
+    "h3 by hand": check_h3_by_hand,
+    "h3 go scores seeds": check_h3_go_scores_seeds,
+    "pacing by hand": check_pacing_by_hand,
 }
 
 
@@ -1086,3 +1280,36 @@ def test_replays_that_disagree_on_scope_budget_binding_or_totals_are_refused() -
         broken[key] = dataclasses.replace(replays[key], **{field: value})
         with pytest.raises(ValueError, match=match):
             hy.stats_pacing(rows, broken, 2)
+
+
+def test_a_saturated_score_records_an_infinite_log_loss_and_the_rest() -> None:
+    """D032: a score of 0 with label 1, or 1 with label 0, gives an infinite log loss; it is
+    recorded as such and every other statistic is computed (D084)."""
+    scores = copy.deepcopy(SCORES)
+    one, zero = int(np.flatnonzero(ROWS.y == 1)[0]), int(np.flatnonzero(ROWS.y == 0)[0])
+    scores[GRAPHS.file("lr", None)]["p"][one] = np.float32(0.0)
+    scores[GRAPHS.file("lr", None, int8=True)]["p"][zero] = np.float32(1.0)
+    parts = run_stages(ROWS, scores, REPLAYS)
+    h1, int8 = parts["stats-h1"]["h1"], parts["stats-h1"]["int8"]
+    assert h1["models"]["lr"]["log_loss"] == {"value": "infinity", "interval_95": "not finite"}
+    assert isinstance(h1["models"]["esmm"]["log_loss"]["interval_95"], list)
+    assert isinstance(h1["models"]["lr"]["auc"]["interval_95"], list)
+    by_name = {c["name"]: c for c in h1["log_loss_contrasts"]}
+    for name in ("ESMM - LR", "PROD - LR"):
+        assert by_name[name]["value"] == "-infinity"
+        assert [by_name[name][k] for k in ("interval_95", "p", "mdd")] == ["not finite"] * 3
+    assert isinstance(by_name["ESMM - PROD"]["interval_95"], list)
+    assert int8["lr"]["log_loss"]["value"] == "undefined"  # infinite minus infinite
+    assert isinstance(int8["lr"]["auc"]["interval_95"], list)
+    for dry_run in (True, False):
+        record = assembled(parts, dry_run)
+        check_results(record)
+        json.dumps(record, allow_nan=False)
+
+
+def test_every_model_without_replays_leaves_h4_and_h5_not_computed() -> None:
+    out = hy.stats_pacing(ROWS, {}, REPLICATES, hy.MODELS)
+    for family in (out["h4"]["family"], out["h5"]["family"], out["h5"]["pid"]):
+        assert {c["value"] for c in family} == {hy.NOT_COMPUTED}
+    assert {c["value"] for c in out["h4"]["slices_96"]} == {hy.NOT_COMPUTED}
+    assert {item["utility"] for item in out["h4"]["pacers"]} == {hy.NOT_COMPUTED}
