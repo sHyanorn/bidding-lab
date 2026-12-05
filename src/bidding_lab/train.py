@@ -11,9 +11,9 @@ every product of a CTR-DeepFM and a CVR-DeepFM trial (D046). Records hold aggreg
 models and predictions stay in the models directory outside the repository (DATA.md).
 """
 
-import dataclasses
 import itertools
 import json
+import math
 import multiprocessing
 import os
 import tempfile
@@ -65,10 +65,10 @@ LR_C = (0.01, 0.1, 1.0, 10.0, 100.0)
 BETAS = (0.9, 0.999)
 EPS = 1e-8
 
-# The validation log loss each model is selected by (METHODS 6; D046): the DeepFMs' own
-# objective, which PROD's pairs combine, and the CTCVR log loss of ESMM and LR.
+# The validation loss each trial line holds for its model: the DeepFMs' stopping loss, ESMM's and
+# LR's selection loss (D046).
 OWN, CTCVR_LOSS = "own_log_loss", "ctcvr_log_loss"
-SELECTED_BY = {CTR: OWN, CVR: OWN, ESMM: CTCVR_LOSS, LR: CTCVR_LOSS}
+RECORDED_LOSS = {CTR: OWN, CVR: OWN, ESMM: CTCVR_LOSS, LR: CTCVR_LOSS}
 
 # One line of records/trials.jsonl or records/finals.jsonl, keys in this order. Nothing
 # row-level: scalars, the configuration's hidden widths, one value per epoch, the versions.
@@ -404,6 +404,9 @@ def fit_network(job: FitJob, data: Data) -> dict[str, Any]:
             optimizer.step()
         out["last"] = predict(network, data.validation.x, job.spec.predict_batch)
         epoch_seconds.append(round(time.monotonic() - began, 1))
+        # D050: any non-finite prediction, on rows of the stopping loss or not, makes it infinite.
+        if not np.isfinite(out["last"]).all():
+            return math.inf
         return own_log_loss(job.model, data.validation, out["last"])
 
     def keep() -> None:
@@ -584,14 +587,18 @@ def search(
     order: Sequence[str] = SEARCH_ORDER,
     spec: Spec = REGISTERED,
     runner: Runner = run_guarded_fits,
+    only: int | None = None,
 ) -> int:
     """Every trial of the models in `order` not yet complete in `records/trials.jsonl`, one
-    process each, a line appended after each. Returns 0, or 3 when a trial went over its memory
-    limit: its line says so, and the next search runs it again (S8)."""
+    process each, a line appended after each; with `only`, just that trial of the one model in
+    `order`. Returns 0, or 3 when a trial went over its memory limit: its line says so, and the
+    next search runs it again (S8)."""
+    if only is not None and (len(order) != 1 or only not in spec.indices(order[0])):
+        raise ValueError(f"index {only}: expected one model and one of its trials; got {order}")
     vocabulary = json.loads((repo / VOCABULARY).read_text(encoding="utf-8"))
     over = False
     for model in order:
-        for index in spec.indices(model):
+        for index in spec.indices(model) if only is None else (only,):
             seed = trial_seed(model, spec)
             if (model, index, seed) in complete(read_lines(repo / TRIALS)):
                 continue
@@ -657,16 +664,3 @@ def pairs(repo: Path, arrays_dir: Path, models_dir: Path, spec: Spec = REGISTERE
     path = repo / PAIRS
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(p) + "\n" for p in lines), encoding="utf-8", newline="\n")
-
-
-def pilot(
-    repo: Path, arrays_dir: Path, model: str, index: int, commit: str, spec: Spec = REGISTERED
-) -> dict[str, Any]:
-    """D039's pilot: one epoch of one configuration at seed 0, timed, in its own process under
-    the memory guard; files to a temporary directory, no trial record."""
-    vocabulary = json.loads((repo / VOCABULARY).read_text(encoding="utf-8"))
-    one_epoch = dataclasses.replace(spec, max_epochs=1)
-    with tempfile.TemporaryDirectory() as tmp:
-        job = FitJob(model, index, 0, one_epoch, str(arrays_dir), vocabulary, tmp, "pilot", commit)
-        (record,) = run_guarded_fits([job])
-    return record

@@ -7,6 +7,7 @@ whose final fit has a non-finite validation prediction to its next configuration
 copies the frozen files outside WSL with their SHA-256 checked (D049).
 """
 
+import dataclasses
 import json
 import math
 import shutil
@@ -18,7 +19,7 @@ from typing import Any
 from bidding_lab import train
 from bidding_lab.anchor import EXIT_OVER_MEMORY, OVER_LIMIT, utc_now, write_json
 from bidding_lab.data import sha256_file
-from bidding_lab.train import CTCVR_LOSS, CTR, CVR, ESMM, LR, SELECTED_BY, Spec
+from bidding_lab.train import CTCVR_LOSS, CTR, CVR, ESMM, LR, RECORDED_LOSS, Spec
 
 SELECTION = Path("records/selection.json")
 FINALS = Path("records/finals.jsonl")
@@ -61,7 +62,7 @@ def ranked(losses: dict[Any, float]) -> list[Any]:
 
 def selected_by(record: dict[str, Any]) -> float:
     """The loss a trial is selected by (D046); a non-finite trial counts as infinite (S8)."""
-    return math.inf if record["non_finite"] else float(record[SELECTED_BY[record["model"]]])
+    return math.inf if record["non_finite"] else float(record[RECORDED_LOSS[record["model"]]])
 
 
 def complete_pairs(repo: Path, spec: Spec) -> dict[tuple[int, int], dict[str, Any]]:
@@ -153,7 +154,7 @@ def choice(selection: dict[str, Any], failed: set[tuple[str, int]]) -> dict[str,
 def seed_0_check(final: dict[str, Any], trial: dict[str, Any]) -> dict[str, Any]:
     """PREREGISTRATION 11, reported without a stop: the seed-0 final fit's validation log loss
     against its trial's, and whether the two model files are equal."""
-    key = SELECTED_BY[final["model"]]
+    key = RECORDED_LOSS[final["model"]]
     return {
         "model": final["model"],
         "index": final["index"],
@@ -185,12 +186,12 @@ def finals(
     runner: train.Runner = train.run_guarded_fits,
 ) -> int:
     """CTR-DeepFM and CVR-DeepFM at PROD's pair and ESMM at its configuration, each at the final
-    seeds, one process per fit, a line appended to `records/finals.jsonl` after each; fits
-    already there are skipped. A non-finite validation prediction at any seed moves that model to
-    its next configuration (S8; PROD to the next pair, refitting only the network that changes).
-    LR's final model is its selected search fit (D037). When every fit is complete, writes
-    `records/finals.json` and copies the final files to `copy_to` (D049). Returns 0, or 3 when a
-    fit went over its memory limit."""
+    seeds, one process per fit at the prediction batch its trial line records (D050), a line
+    appended to `records/finals.jsonl` after each; fits already there are skipped. A non-finite
+    validation prediction at any seed moves that model to its next configuration (S8; PROD to
+    the next pair, refitting only the network that changes). LR's final model is its selected
+    search fit (D037). When every fit is complete, writes `records/finals.json` and copies the
+    final files to `copy_to` (D049). Returns 0, or 3 when a fit went over its memory limit."""
     check_committed(repo, [train.TRIALS, train.PAIRS, SELECTION])
     selection = json.loads((repo / SELECTION).read_text(encoding="utf-8"))
     for path, key in ((train.TRIALS, "trials_sha256"), (train.PAIRS, "pairs_sha256")):
@@ -207,11 +208,12 @@ def finals(
         if not todo:
             break
         model, index, seed = todo[0]
+        predict_batch = trials[(model, index, spec.search_seed)]["predict_batch"]
         job = train.FitJob(
             model,
             index,
             seed,
-            spec,
+            dataclasses.replace(spec, predict_batch=predict_batch),
             str(arrays_dir),
             vocabulary,
             str(models_dir),

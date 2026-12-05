@@ -34,7 +34,8 @@ def trial(
         "seed": seed,
         "status": COMPLETE,
         "non_finite": non_finite,
-        train.SELECTED_BY[model]: loss,
+        "predict_batch": SPEC.predict_batch,
+        train.RECORDED_LOSS[model]: loss,
         "model_file": f"{stem}.pt",
         "model_sha256": sha(f"{stem}.pt"),
         "predictions_file": f"{stem}.npy",
@@ -178,11 +179,13 @@ class Script:
         self.non_finite = non_finite
         self.losses = {(t["model"], t["index"]): selection.selected_by(t) for t in records()[0]}
         self.calls: list[tuple[str, int, int | None]] = []
+        self.predict_batches: dict[tuple[str, int, int | None], int] = {}
 
     def __call__(self, jobs: Sequence[FitJob]) -> list[dict[str, Any]]:
         (job,) = jobs
         assert job.seed is not None
         self.calls.append((job.model, job.index, job.seed))
+        self.predict_batches[self.calls[-1]] = job.spec.predict_batch
         # Seed 0 repeats its trial: same bytes, as the search's fits give.
         stem = train.stem("trial", job.model, job.index, 0) if job.seed == 0 else job.stem
         for suffix in (".pt", ".npy"):
@@ -267,6 +270,25 @@ def test_a_non_finite_ctr_final_moves_prod_to_the_next_pair_and_refits_only_ctr(
     assert summary["models"] == {CTR: 5, CVR: 7, ESMM: 4, LR: 1}
     assert summary["moves"] == [{"model": CTR, "from": 2, "to": 5}]
     assert summary["non_finite_fits"] == [[CTR, 2, 3]]
+
+
+def test_finals_run_every_seed_at_the_prediction_batch_its_trial_records(
+    selected: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """D050: a trial rerun at S8's smaller prediction batch passes it to its own final fits only."""
+    repo, _ = selected
+    trials, _ = records()
+    trials[7] = trial(CTR, 2, 0.5, predict_batch=4_096)
+    write_lines(repo / train.TRIALS, trials)
+    commit(repo)
+    selection.select(repo, SPEC)
+    commit(repo)
+    script, _ = run_finals(selected, tmp_path, set())
+    assert script.predict_batches == {
+        (m, i, s): 4_096 if m == CTR else SPEC.predict_batch
+        for m, i in ((CTR, 2), (CVR, 7), (ESMM, 4))
+        for s in range(5)
+    }
 
 
 def test_finals_stop_when_no_configuration_is_left(

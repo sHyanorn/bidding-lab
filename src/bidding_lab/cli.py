@@ -1,7 +1,7 @@
 """Commands: download, counts, PREREGISTRATION 10 values (before the registration), the
 whole-file checks of R2, the anchor on days 0 to 21 (R3), the anchor read (R4), and in R5 the
-encoded features, the determinism run, the pilot, the search, the pairs, the selection and the
-final fits."""
+encoded features, the determinism run, the search, the pairs, the selection and the final
+fits."""
 
 import argparse
 import dataclasses
@@ -98,7 +98,8 @@ def anchor_dev(
 
 
 def models_command(args: argparse.Namespace) -> int:
-    """pilot, search, pairs and finals: versions checked before any array is read."""
+    """search, pairs and finals: versions checked before any array is read. S8's smaller
+    prediction batch serves one trial only (D050); the final fits take their trial's."""
     check_versions()
     arrays = args.arrays or args.data / FEATURES_DIR
     models = args.models or args.data / MODELS_DIR
@@ -106,15 +107,14 @@ def models_command(args: argparse.Namespace) -> int:
         train.pairs(args.repo, arrays, models, train.REGISTERED)
         print(f"wrote {args.repo / train.PAIRS}")
         return 0
-    spec = dataclasses.replace(train.REGISTERED, predict_batch=args.predict_batch)
-    if args.command == "pilot":
-        record = train.pilot(args.repo, arrays, args.model, args.index, args.commit, spec)
-        anchor.write_json(args.out, record)
-        print(f"wrote {args.out}")
-        return anchor.EXIT_OVER_MEMORY if record["status"] == anchor.OVER_LIMIT else 0
     if args.command == "search":
-        return train.search(args.repo, arrays, models, args.commit, args.model, spec)
-    return selection.finals(args.repo, arrays, models, args.copy_to, args.commit, spec)
+        spec = train.REGISTERED
+        if args.predict_batch is not None:
+            spec = dataclasses.replace(spec, predict_batch=args.predict_batch)
+        return train.search(
+            args.repo, arrays, models, args.commit, args.model, spec, only=args.index
+        )
+    return selection.finals(args.repo, arrays, models, args.copy_to, args.commit, train.REGISTERED)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -190,7 +190,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", type=Path, help="directory for the synthetic arrays")
     p.add_argument("--commit", required=True, help="commit of the code that runs")
     for name, text in (
-        ("pilot", "one timed epoch of one configuration; no trial record (D039)"),
         ("search", "the trials of METHODS 6, resuming after the last recorded one"),
         ("pairs", "CTCVR log loss of every CTR and CVR trial pair (D046)"),
         ("finals", "the selected configurations at seeds 0 to 4; the copy of D049"),
@@ -203,23 +202,26 @@ def main(argv: list[str] | None = None) -> int:
         if name == "pairs":
             continue
         p.add_argument("--commit", required=True, help="commit of the code that runs")
-        p.add_argument(
-            "--predict-batch",
-            type=int,
-            default=train.REGISTERED.predict_batch,
-            help="smaller after a step over its memory limit (S8)",
-        )
-        if name == "pilot":
-            p.add_argument("--model", choices=train.NETWORKS, default=determinism.MODEL)
-            p.add_argument("--index", type=int, default=determinism.INDEX)
-            p.add_argument("--out", type=Path, required=True)
         if name == "search":
             p.add_argument("--model", choices=train.MODELS, nargs="+", default=train.SEARCH_ORDER)
+            p.add_argument("--index", type=int, help="only this trial of the one --model")
+            p.add_argument(
+                "--predict-batch",
+                type=int,
+                help="with one --model and --index: a smaller batch for that trial after it went "
+                "over its memory limit (S8; D050)",
+            )
         if name == "finals":
             p.add_argument("--copy-to", type=Path, required=True, help="outside WSL (D049)")
     p = commands.add_parser("select", help="selection from the committed trial records")
     p.add_argument("--repo", type=Path, default=Path("."))
     args = parser.parse_args(argv)
+    if args.command == "search":
+        one = args.index is not None and len(args.model) == 1
+        if args.index is not None and not one:
+            parser.error("--index needs exactly one --model")
+        if args.predict_batch is not None and not one:
+            parser.error("--predict-batch needs one --model and one --index")
 
     if args.command == "download":
         archive = args.data / FILE_NAME
@@ -254,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         features.features(args.data, args.checks, args.counts, args.out, arrays, args.commit)
         print(f"wrote {args.out} and {arrays}")
         return 0
-    if args.command in ("determinism", "pilot", "search", "finals"):
+    if args.command in ("determinism", "search", "finals"):
         check_commit(args.commit)
     if args.command == "determinism":
         training, validation = args.rows or (determinism.TRAINING_ROWS, determinism.VALIDATION_ROWS)
@@ -267,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         record = selection.select(args.repo, train.REGISTERED)
         print(json.dumps({k: record[k] for k in (train.ESMM, selection.PROD, train.LR)}))
         return 0
-    if args.command in ("pilot", "search", "pairs", "finals"):
+    if args.command in ("search", "pairs", "finals"):
         return models_command(args)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))

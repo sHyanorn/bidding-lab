@@ -187,6 +187,125 @@ def job(model: str, index: int, tmp_path: Path, arrays: Path, vocab: dict[str, A
     return FitJob(model, index, seed, SPEC, str(arrays), vocab, str(tmp_path), stem, COMMIT)
 
 
+def test_days_0_to_18_train_and_days_19_to_21_validate(
+    data: tuple[train.Data, dict[str, Any], Path],
+) -> None:
+    """The synthetic arrays hold the 3,000 rows of days 0 to 18 first, then days 19 to 21."""
+    d, _, arrays = data
+    day = np.load(arrays / "day.npy")
+    assert day[:3_000].max() <= 18 and day[3_000:].min() >= 19
+    for name in ("x", "click", "lc", "y"):
+        every = np.load(arrays / f"{name}.npy")
+        assert np.array_equal(getattr(d.train, name), every[:3_000]), name
+        assert np.array_equal(getattr(d.validation, name), every[3_000:]), name
+
+
+def test_each_network_trains_on_its_own_labels(
+    data: tuple[train.Data, dict[str, Any], Path],
+) -> None:
+    """CTR-DeepFM on `click`, CVR-DeepFM on `lc` of clicked rows, ESMM on `click` and `y`
+    (METHODS 5.3 and 5.4), each checked on rows where the exchanged labels differ."""
+    d, _, _ = data
+    config = train.grid()[0]  # dropout 0, so two calls on one batch give one loss
+    for model in (CTR, CVR, ESMM):
+        rows = train.training_rows(model, d.train)
+        n = min(512, rows.x.shape[0])
+        x = torch.from_numpy(rows.x[:n]).long()
+        click, lc, y = (torch.from_numpy(a[:n]) for a in (rows.click, rows.lc, rows.y))
+        torch.manual_seed(0)
+        network = train.build(model, d.sizes, config)
+        found = train.objective(network, model, rows, torch.arange(n), 0.0)
+        if isinstance(network, models.ESMM):
+            assert not torch.equal(click, y)
+            expected, exchanged = network.objective(x, click, y), network.objective(x, y, click)
+        elif model == CVR:
+            assert not torch.equal(lc, click)
+            expected, exchanged = network.objective(x, lc), network.objective(x, click)
+        else:
+            assert not torch.equal(click, y)
+            expected, exchanged = network.objective(x, click), network.objective(x, y)
+        assert torch.equal(found, expected), model
+        assert not torch.equal(found, exchanged), model
+
+
+def test_a_fits_seed_sets_its_initialisation_and_its_batch_order(
+    data: tuple[train.Data, dict[str, Any], Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D038: the seed of a fit seeds torch before the model is built and seeds the generator
+    of its batch order."""
+    d, vocab, arrays = data
+    build, batches = train.build, train.batches
+    seen: dict[str, int] = {}
+
+    def seen_build(model: str, sizes: Any, config: Config) -> models.DeepFM | models.ESMM:
+        seen["build"] = torch.initial_seed()
+        return build(model, sizes, config)
+
+    def seen_batches(n: int, batch: int, generator: torch.Generator) -> Iterator[torch.Tensor]:
+        seen["batches"] = generator.initial_seed()
+        return batches(n, batch, generator)
+
+    monkeypatch.setattr(train, "build", seen_build)
+    monkeypatch.setattr(train, "batches", seen_batches)
+    spec = dataclasses.replace(SPEC, max_epochs=1)
+    train.fit(FitJob(CTR, 0, 3, spec, str(arrays), vocab, str(tmp_path), "s3", COMMIT), d)
+    assert seen == {"build": 3, "batches": 3}
+
+
+def test_every_training_step_runs_in_train_mode_with_the_configurations_penalty(
+    data: tuple[train.Data, dict[str, Any], Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Index 14 has dropout 0.5 and λ_emb 1e-5. Epoch 2 starts after epoch 1's predictions
+    put the network in eval mode, so it must return to train mode."""
+    d, vocab, arrays = data
+    objective = train.objective
+    calls: list[tuple[bool, float]] = []
+
+    def recorded(
+        network: models.DeepFM | models.ESMM, model: str, rows: Split, idx: torch.Tensor, lam: float
+    ) -> torch.Tensor:
+        calls.append((network.training, lam))
+        return objective(network, model, rows, idx, lam)
+
+    monkeypatch.setattr(train, "objective", recorded)
+    spec = dataclasses.replace(SPEC, max_epochs=2)
+    record = train.fit(FitJob(CTR, 14, 0, spec, str(arrays), vocab, str(tmp_path), "m", COMMIT), d)
+    assert record["epochs"] == 2
+    assert len(calls) == 2 * math.ceil(3_000 / SPEC.batch)
+    assert set(calls) == {(True, 1e-5)}
+
+
+def test_a_nan_on_an_unclicked_row_makes_a_cvr_deepfm_epochs_loss_infinite(
+    data: tuple[train.Data, dict[str, Any], Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D050: epoch 2's predictions are NaN on one unclicked validation row only, a row outside
+    CVR-DeepFM's stopping loss; epoch 2's loss is infinite and it is never kept."""
+    d, vocab, arrays = data
+    unclicked = int(np.flatnonzero(d.validation.click == 0)[0])
+    predict = train.predict
+    calls = [0]
+
+    def nan_in_epoch_2(model: torch.nn.Module, x: Any, batch: int) -> Any:
+        out = predict(model, x, batch)
+        calls[0] += 1
+        if calls[0] == 2:
+            out[unclicked] = np.nan
+        return out
+
+    monkeypatch.setattr(train, "predict", nan_in_epoch_2)
+    record = train.fit(job(CVR, 14, tmp_path, arrays, vocab), d)
+    losses = record["epoch_log_losses"]
+    assert len(losses) == 3 and losses[1] == math.inf
+    assert math.isfinite(losses[0]) and math.isfinite(losses[2])
+    assert record["best_epoch"] != 2 and record["non_finite"] is False
+
+
 def test_rows_only_unclicked_impressions_use_keep_their_initial_weights_in_cvr_deepfm(
     data: tuple[train.Data, dict[str, Any], Path], tmp_path: Path
 ) -> None:
@@ -471,6 +590,36 @@ def test_a_tiny_memory_limit_writes_an_over_limit_line_and_the_next_search_rerun
     ample = dataclasses.replace(tiny, memory_limit=SPEC.memory_limit)
     assert train.search(repo, arrays, tmp_path / "models", COMMIT, (CTR,), ample) == 0
     assert [r["status"] for r in train.read_lines(repo / train.TRIALS)] == [OVER_LIMIT, COMPLETE]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--predict-batch", "1000"],
+        ["--model", CTR, "--predict-batch", "1000"],
+        ["--model", CTR, CVR, "--index", "0", "--predict-batch", "1000"],
+        ["--index", "0"],
+    ],
+)
+def test_search_takes_a_prediction_batch_only_for_one_trial(args: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["search", "--commit", COMMIT, *args])
+    assert stopped.value.code == 2
+
+
+def test_a_prediction_batch_serves_its_trial_only_and_is_recorded_in_its_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, arrays = make_repo(tmp_path, 1_000, 300)
+    spec = dataclasses.replace(SPEC, draws={**SPEC.draws, CTR: (14, 0)}, max_epochs=1)
+    monkeypatch.setattr(train, "REGISTERED", spec)
+    monkeypatch.setattr(cli, "check_versions", lambda: {"python": "test"})
+    common = ["search", "--repo", str(repo), "--arrays", str(arrays), "--models"]
+    common += [str(tmp_path / "models"), "--commit", COMMIT, "--model", CTR]
+    assert cli.main([*common, "--index", "0", "--predict-batch", "100"]) == 0
+    assert cli.main(common) == 0
+    lines = train.read_lines(repo / train.TRIALS)
+    assert [(r["index"], r["predict_batch"]) for r in lines] == [(0, 100), (14, 16_384)]
 
 
 def test_arrays_other_than_the_recorded_ones_stop_the_fit(

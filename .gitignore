@@ -10,3 +10,4 @@ __pycache__/
 *.parquet
 *.onnx
 *.pt
+*.npy
