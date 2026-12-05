@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow as pa
 
-from bidding_lab.checks import DEV_FILE, TEST_FILE, run_checks, summary
+from bidding_lab.checks import refuse_existing, run_checks, summary
 from bidding_lab.conversions import write_conversion_counts
 from bidding_lab.counts import read_counts, write_counts
 from bidding_lab.data import (
@@ -56,9 +56,7 @@ def checks(data_dir: Path, counts_path: Path, out: Path, commit: str) -> int:
     """Step R2. Exit 2 when S5c ends the study, 0 otherwise."""
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError(f"commit {commit!r}: expected 40 lowercase hex digits")
-    existing = [str(p) for p in (data_dir / DEV_FILE, data_dir / TEST_FILE) if p.exists()]
-    if existing:
-        raise FileExistsError(f"{', '.join(existing)} exist; R2 writes them once")
+    refuse_existing(data_dir)
     versions, sha256 = checked_archive(data_dir / FILE_NAME)
     pa.set_cpu_count(THREADS)
     pa.set_io_thread_count(THREADS)

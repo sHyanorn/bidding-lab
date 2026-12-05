@@ -35,6 +35,8 @@ SCHEMA = pa.schema([(c, COLUMN_TYPES[c]) for c in STUDY_COLUMNS])
 CHECKED = ("timestamp", "click", "conversion", "attribution", "click_pos", "click_nb")
 
 DEV_FILE = "days-00-21.parquet"
+# In a directory of its own, so that no listing or glob of the data directory finds it.
+TEST_DIR = "test"
 TEST_FILE = "test-days-22-28.parquet"
 LAST_DEV_DAY = 21
 LAST_TEST_DAY = 28
@@ -65,7 +67,25 @@ BoolArray = npt.NDArray[np.bool_]
 
 
 class CountsMismatch(RuntimeError):
-    """The rows read differ from the R0 counts of the same file."""
+    """The rows read differ from the R0 counts of the same file, or the rows written from the
+    rows kept."""
+
+
+def output_paths(data_dir: Path) -> dict[str, Path]:
+    return {DEV_FILE: data_dir / DEV_FILE, TEST_FILE: data_dir / TEST_DIR / TEST_FILE}
+
+
+def refuse_existing(data_dir: Path) -> None:
+    existing = [str(p) for p in output_paths(data_dir).values() if p.exists()]
+    if existing:
+        raise FileExistsError(f"{', '.join(existing)} exist; R2 writes them once")
+
+
+def _selections(day: IntArray) -> dict[str, BoolArray]:
+    return {
+        DEV_FILE: day <= LAST_DEV_DAY,
+        TEST_FILE: (day > LAST_DEV_DAY) & (day <= LAST_TEST_DAY),
+    }
 
 
 def _bincount(day: IntArray, mask: BoolArray | None = None) -> IntArray:
@@ -167,11 +187,7 @@ def write_parquet(
             if not kept.num_rows:
                 continue
             day = counts.kept_rows(kept)
-            selections = {
-                DEV_FILE: day <= LAST_DEV_DAY,
-                TEST_FILE: (day > LAST_DEV_DAY) & (day <= LAST_TEST_DAY),
-            }
-            for name, selected in selections.items():
+            for name, selected in _selections(day).items():
                 if selected.any():
                     rows = kept.filter(pa.array(selected))
                     # One row group per read batch, rows in file order.
@@ -202,6 +218,19 @@ def _check_counts(counts: _Pass, r0: dict[str, Any], sha256: str) -> None:
         raise CountsMismatch("; ".join(wrong))
 
 
+def _check_written(counts: _Pass) -> None:
+    """Every kept row of days 0 to 28 written, and no row of a later day."""
+    days = counts.days
+    kept, written = days["rows"] - days["removed_s5a"], days["written"]
+    wrong = [
+        f"day {d}: {written[d]} rows written, {kept[d] if d <= LAST_TEST_DAY else 0} expected"
+        for d in range(N_DAYS)
+        if written[d] != (kept[d] if d <= LAST_TEST_DAY else 0)
+    ]
+    if wrong:
+        raise CountsMismatch("; ".join(wrong))
+
+
 def _footer(path: Path) -> dict[str, int]:
     meta = pq.ParquetFile(path).metadata
     return {"rows": meta.num_rows, "row_groups": meta.num_row_groups}
@@ -222,11 +251,13 @@ def run_checks(
     otherwise both are removed. With S5c over 6% the record has `study_ends` true.
     """
     start, utc_start = time.monotonic(), datetime.now(UTC)
-    final = {name: data_dir / name for name in (DEV_FILE, TEST_FILE)}
+    final = output_paths(data_dir)
+    final[TEST_FILE].parent.mkdir(exist_ok=True)
     parts = {name: path.with_name(path.name + ".part") for name, path in final.items()}
     try:
         counts, row_groups = write_parquet(archive, parts, block_size)
         _check_counts(counts, r0, sha256)
+        _check_written(counts)
         footers = {name: _footer(path) for name, path in parts.items()}
         written = {
             DEV_FILE: _sum(counts.days["written"], range(0, LAST_DEV_DAY + 1)),
@@ -254,6 +285,7 @@ def run_checks(
         for name, part in parts.items():
             part.replace(final[name])
             files[name] = {
+                "path": str(final[name].relative_to(data_dir)),
                 **footers[name],
                 "bytes": final[name].stat().st_size,
                 "sha256": sha256_file(final[name]),
@@ -320,7 +352,8 @@ def run_checks(
 
 def summary(record: dict[str, Any]) -> list[str]:
     s5a, s5b, s5c = record["s5a"], record["s5b"], record["s5c"]
-    share = s5c["cpo_at_or_below_0"]["all_days"]
+    shares = s5c["cpo_at_or_below_0"]
+    share = shares["all_days"]
     verdict = "the study ends" if record["study_ends"] else f"at most {S5C_PERCENT}%, pass"
     lines = [
         f"S5a: {s5a['rows_removed']:,} rows with a missing value removed",
@@ -328,6 +361,12 @@ def summary(record: dict[str, Any]) -> list[str]:
         f"{s5b['days'][0]} to {s5b['days'][1]} with delay not positive, left out of the fit",
         f"S5c: {share['rows']:,} of {share['of']:,} rows with cpo <= 0 ({share['share']:.4%}); "
         + verdict,
+        "S5c shares: "
+        + "; ".join(
+            f"{days.replace('_', ' ')} {s['share']:.4%}"
+            for days, s in shares.items()
+            if s["share"] is not None
+        ),
         f"Rows with cpo < 0: {record['cpo_below_0']['all_days']:,}; with cost < 0: "
         f"{record['cost_below_0']['all_days']:,}; with cost <= -0.001: "
         f"{record['cost_at_or_below_minus_0.001']['all_days']:,} (all days)",
@@ -335,7 +374,7 @@ def summary(record: dict[str, Any]) -> list[str]:
         f"Days not copied: {record['days_not_copied']}",
     ]
     lines += [
-        f"{name}: {f['rows']:,} rows, {f['bytes']:,} bytes, SHA-256 {f['sha256']}"
+        f"{f['path']}: {f['rows']:,} rows, {f['bytes']:,} bytes, SHA-256 {f['sha256']}"
         for name, f in record["files"].items()
     ]
     return lines

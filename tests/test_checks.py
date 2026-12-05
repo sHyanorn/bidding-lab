@@ -14,6 +14,7 @@ from bidding_lab.checks import (
     STUDY_COLUMNS,
     TEST_FILE,
     CountsMismatch,
+    output_paths,
     run_checks,
 )
 from bidding_lab.counts import MalformedFile, count_days, write_counts
@@ -48,14 +49,14 @@ def run(
 
 
 def read(tmp_path: Path, name: str) -> dict[str, list[Any]]:
-    table: dict[str, list[Any]] = pq.read_table(tmp_path / "data" / name).to_pydict()
+    table: dict[str, list[Any]] = pq.read_table(output_paths(tmp_path / "data")[name]).to_pydict()
     return table
 
 
 def assert_no_output(data: Path) -> None:
-    for name in (DEV_FILE, TEST_FILE):
-        assert not (data / name).exists()
-        assert not (data / (name + ".part")).exists()
+    for path in output_paths(data).values():
+        assert not path.exists()
+        assert not path.with_name(path.name + ".part").exists()
 
 
 def test_days_split_at_21_and_28(tmp_path: Path) -> None:
@@ -188,7 +189,7 @@ def test_both_files_hold_every_value_in_file_order(tmp_path: Path) -> None:
             kind = float if column in FLOAT_COLUMNS else int
             assert table[column] == [kind(r[column]) for r in expected], column
         assert record["files"][name]["row_groups"] > 1
-        schema = pq.read_schema(tmp_path / "data" / name)
+        schema = pq.read_schema(output_paths(tmp_path / "data")[name])
         assert {str(schema.field(c).type) for c in FLOAT_COLUMNS} == {"double"}
     assert "uid" not in read(tmp_path, DEV_FILE)
     assert sum(record["days_not_copied"].values()) == sum(
@@ -244,8 +245,36 @@ def test_a_non_binary_click_stops(tmp_path: Path) -> None:
     assert_no_output(tmp_path / "data")
 
 
+def test_kept_rows_left_unwritten_stop_and_leave_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selections = checks._selections
+
+    def drop_day_21(day: Any) -> dict[str, Any]:
+        selected = selections(day)
+        selected[DEV_FILE] = selected[DEV_FILE] & (day != 21)
+        return selected
+
+    monkeypatch.setattr(checks, "_selections", drop_day_21)
+    with pytest.raises(CountsMismatch, match="day 21: 0 rows written, 1 expected"):
+        run(tmp_path, [row(0), row(21 * DAY + 5), row(22 * DAY)])
+    assert_no_output(tmp_path / "data")
+
+
+def test_the_test_file_is_out_of_the_data_directory_listing(tmp_path: Path) -> None:
+    run(tmp_path, [row(0), row(22 * DAY)])
+    data = tmp_path / "data"
+    assert [p.name for p in data.glob("*.parquet")] == [DEV_FILE]
+    assert output_paths(data)[TEST_FILE].parent != data
+
+
 def test_only_checks_and_the_read_module_name_the_test_file() -> None:
-    naming = {p.name for p in SRC.glob("*.py") if TEST_FILE in p.read_text(encoding="utf-8")}
+    names = ("TEST_FILE", "TEST_DIR", "output_paths", TEST_FILE)
+    naming = {
+        p.name
+        for p in SRC.glob("*.py")
+        if any(name in p.read_text(encoding="utf-8") for name in names)
+    }
     assert "checks.py" in naming
     assert naming <= {"checks.py", "reads.py"}
 
@@ -266,14 +295,20 @@ def run_cli(tmp_path: Path, archive: Path, commit: str = COMMIT) -> int:
     return cli.main([*args, "--out", str(tmp_path / "checks.json"), "--commit", commit])
 
 
-def test_checks_command_writes_the_record_and_both_files(archive: Path, tmp_path: Path) -> None:
+def test_checks_command_writes_the_record_and_both_files(
+    archive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert run_cli(tmp_path, archive) == 0
+    # The three S5c shares, so that a split around 6% shows in the output.
+    assert "S5c shares: all days 0.0000%; days 0 to 28 0.0000%; days 22 to 28" in (
+        capsys.readouterr().out
+    )
     record = json.loads((tmp_path / "checks.json").read_text(encoding="utf-8"))
     assert record["sha256"] == sha256_file(archive)
     assert record["commit"] == COMMIT
     assert record["versions"] == versions.installed_versions()
     for name in (DEV_FILE, TEST_FILE):
-        assert record["files"][name]["sha256"] == sha256_file(archive.parent / name)
+        assert record["files"][name]["sha256"] == sha256_file(output_paths(archive.parent)[name])
     assert sum(f["rows"] for f in record["files"].values()) == 140
 
 
@@ -322,11 +357,13 @@ def test_checks_command_refuses_another_file_or_version_before_reading(
 def test_checks_command_refuses_when_a_file_exists(
     archive: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    (archive.parent / name).write_bytes(b"kept")
+    path = output_paths(archive.parent)[name]
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"kept")
     monkeypatch.setattr(checks, "read_batches", no_read)
     with pytest.raises(FileExistsError, match=name):
         run_cli(tmp_path, archive)
-    assert (archive.parent / name).read_bytes() == b"kept"
+    assert path.read_bytes() == b"kept"
     assert not (tmp_path / "checks.json").exists()
 
 
