@@ -37,9 +37,9 @@ Check off each item when it is done. All tests pass at the end of every mileston
 - [x] Pacer tuning on validation days; Go scoring time, float32 and int8, on validation-day rows
 
 ## M5 Main read
-- [ ] Dry run of every output on validation days, committed
-- [ ] Manifest of the frozen set committed (end of R5)
-- [ ] Read entry committed; main read (R6), including the int8 AUC and log loss change; results committed
+- [x] Dry run of every output on validation days, committed (219ca4c)
+- [x] Manifest of the frozen set committed (end of R5; da5b609)
+- [x] Read entry committed; main read (R6), including the int8 AUC and log loss change; results committed (entry 46955a6, results a5cd779)
 
 ## M6 Report
 - [ ] Tables written by a command from the result files
