@@ -78,7 +78,7 @@ Per test day, each model's AUC and the F1 contrasts.
 
 ## H2: ESMM's conversion-rate estimate
 
-`R` is ESMM's mean raw `pCVR` over all test rows divided by the observed post-click rate, at seed 0. Beside it: the same ratio for CVR-DeepFM, the `pCTR` mean ratios, the `pCTCVR` mean ratios of H1, and `R` on the validation days, the one dry-run value that PREREGISTRATION 8 lists; the dry run's other results, in sample for the pacers, are in `records/dry-run.json` and printed nowhere here.
+`R` is ESMM's mean raw `pCVR` over all test rows divided by the observed post-click rate, at seed 0. Beside it: the same ratio for CVR-DeepFM, the `pCTR` mean ratios, the `pCTCVR` mean ratios of H1, and `R` on the validation days, the one dry-run value that PREREGISTRATION 8 lists. The dry run's outputs on the validation days are reported in [records/dry-run.json](../records/dry-run.json) and enter no label (PREREGISTRATION 4); its H4 is in sample, since the pacers were tuned on those days.
 
 {{table:h2}}
 
