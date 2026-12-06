@@ -102,7 +102,7 @@ P_ZERO = stats(
     p=0.0,
     mdd=0.0086,
     seed_rule=True,
-    p_holm=0.0,
+    p_holm=0.002,
     interval_90=[0.0135, 0.0312],
     within_3_percent=False,
     replicates_second_not_positive=0,
@@ -159,6 +159,16 @@ def fixture() -> dict[str, Any]:
     main["h3"]["beta_inf"][2] = copy.deepcopy(BAND_END)
     main["h4"]["family"][2] = copy.deepcopy(INSIDE)
     main["h5"]["family"][3] = copy.deepcopy(P_ZERO)
+    # Values at the boundaries the tables read against (D095), and outcomes that differ between
+    # neighbouring columns, so that a dropped boundary or a swapped column changes a row.
+    main["conditions"]["s3"]["design_mdd"] = 0.03249
+    main["conditions"]["s4"]["ratios"]["25"] = 0.50004
+    day = main["h3"]["per_day"][0]
+    day["utilities"]["prod"] = -5.0
+    day["contrasts"]["ESMM over PROD"] = -12.34
+    rules = sources["anchor"]["runs"]["2^18"]["statistics"]["rules"]
+    rules.update(r_A_interval_excludes_0=False, r_LC_within_t_LC=False)
+    sources["finals"]["seed_0"][0]["same_predictions"] = False
     return sources
 
 
@@ -427,7 +437,7 @@ def test_the_labels_table_prints_each_kind_of_contrast() -> None:
         "| H3, F2 | ESMM over LR, β = 1000 | " + " | ".join([NOT_COMPUTED] * 8) + " |",
         "| H3, β = ∞ | PROD over LR, β = ∞ | +1.2% | [+0.2%, +3.1%] | 0.011 | 1.2% | fails "
         "| [+0.4%, +2.996%] | yes | within 3% |",
-        "| H5, F4 | ESMM over PROD, `r` = 0.5 | +2.13% | [+1.21%, +3.29%] | < 0.001 | 0.86% "
+        "| H5, F4 | ESMM over PROD, `r` = 0.5 | +2.13% | [+1.21%, +3.29%] | 0.002 | 0.86% "
         "| holds | [+1.35%, +3.12%] | no | higher |",
     ]
     for row in expected:
@@ -452,7 +462,7 @@ def test_the_family_tables_print_p_holm_seeds_and_labels_beside_their_own_values
         "| fails | + + - + + | within 3% |"
     )
     assert table("h5-family", sources)[5] == (
-        "| 0.5 | ESMM over PROD | +2.13% | [+1.21%, +3.29%] | < 0.001 | < 0.001 | 0.86% "
+        "| 0.5 | ESMM over PROD | +2.13% | [+1.21%, +3.29%] | < 0.001 | 0.002 | 0.86% "
         "| [+1.35%, +3.12%] | no | holds | + + + + + | higher |"
     )
     assert table("h1-log-loss", sources)[2] == (
@@ -481,10 +491,10 @@ def test_agreement_and_pacer_tables_read_each_pair_from_its_own_contrasts() -> N
 
 def test_the_anchor_and_serving_tables() -> None:
     sources = committed()
-    assert table("anchor", sources)[2:] == [
+    assert table("anchor", fixture())[2:] == [
         "| `r_A` (`U_A`, β = 1000) | +10.34% | [+9.81%, +10.86%] | +12.32% "
-        "| 3.00% (same construction: 2.99%) | yes | yes | yes |",
-        "| `r_LC` (`U_LC`, β = 1000) | -12.14% | [-13.30%, -11.01%] | -14.15% | 4.37% | yes | yes "
+        "| 3.00% (same construction: 2.99%) | yes | yes | no |",
+        "| `r_LC` (`U_LC`, β = 1000) | -12.14% | [-13.30%, -11.01%] | -14.15% | 4.37% | no | yes "
         "| yes |",
     ]
     assert table("serving", sources)[2:] == [
@@ -492,6 +502,137 @@ def test_the_anchor_and_serving_tables() -> None:
         "| PROD | 36.5 | 6.64 | 24.3 | 2.72 |",
         "| ESMM | 51.2 | 11.4 | 25.2 | 4.34 |",
     ]
+
+
+def test_the_conditions_and_checks_tables() -> None:
+    sources = fixture()
+    # S3's design MDD and S4's ratio next to their boundaries print the side they lie on.
+    assert table("conditions", sources)[2] == (
+        "| S3 | design MDD 0.03249 against 0.0325; triggered: no | `records/counts.json` |"
+    )
+    days = table("test-days", sources)
+    assert days[2] == "| 22 | 528,347 | 195,055 | 6,979 | 1.027 |"
+    assert days[5] == "| 25 | 507,128 | 188,189 | 6,542 | 0.50004 |"
+    assert table("s5", sources)[2:6] == [
+        "| S5a: rows with a missing value in a used column, removed | all days | 0 | n/a | n/a "
+        "| n/a |",
+        "| S5b: λ fit rows whose delay is not positive, left out | days 1 to 20 | 0 | 267,497 "
+        "| n/a | n/a |",
+        "| S5c: rows with `cpo <= 0` | all days | 0 | 16,468,027 | 0.00% | 6% |",
+        "| S5c: rows with `cpo <= 0` | days 0 to 28 | 0 | 15,505,749 | 0.00% | 6% |",
+    ]
+    assert table("s5", sources)[6] == (
+        "| S5c: rows with `cpo <= 0` | days 22 to 28 | 0 | 3,537,873 | 0.00% | 6% |"
+    )
+    assert (
+        table("s5", sources)[-1]
+        == "| rows of day 30, not copied | day 30 | 468,451 | n/a | n/a | n/a |"
+    )
+    assert table("finals", sources)[2:4] == [
+        "| CTR-DeepFM | 37 | 0.00000 | yes | no | none | none |",
+        "| CVR-DeepFM | 64 | 0.00000 | yes | yes | none | none |",
+    ]
+
+
+def test_the_anchor_detail_tables() -> None:
+    sources = committed()
+    assert table("anchor-lambda", sources)[2:] == [
+        "| λ as registered, the notebook's gradient | 6.25e-6 | 1 | 13 "
+        "| `CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL` |",
+        "| λ of the paper | 6.25e-6 | n/a | n/a | n/a |",
+        "| Relative difference, registered against the paper | 0.000000033% | n/a | n/a "
+        "| flagged: no |",
+        "| λ with the exact derivative, the same call | 7.59e-6 | 3 | 8 "
+        "| `CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL` |",
+        "| λ with the exact derivative, its root | 3.98e-6 | 21 | 22 | `converged` |",
+    ]
+    bidders = table("anchor-bidders", sources)
+    assert (
+        "| LCB | `U_A` | 1000 | 1,853.4 | [1,817.0, 1,891.7] | 37.4 | [1,438.9, 2,296.5] | 428.8 "
+        "| 1,679.0 ± 31.0 |"
+    ) in bidders
+    assert "| AB | win rate | n/a | 0.879 | n/a | n/a | n/a | n/a | 0.890 |" in bidders
+
+
+def test_the_model_tables_name_each_row_by_its_own_key() -> None:
+    sources = fixture()
+    assert table("h1-ctr-cvr", sources)[2:] == [
+        "| CTR AUC, test rows | ESMM | 0.6927 | [0.6842, 0.7011] |",
+        "| CTR AUC, test rows | CTR-DeepFM | 0.6924 | [0.6838, 0.7009] |",
+        "| CVR AUC, clicked test rows | ESMM | 0.8566 | [0.8323, 0.8748] |",
+        "| CVR AUC, clicked test rows | CVR-DeepFM | 0.8572 | [0.8327, 0.8756] |",
+    ]
+    assert table("h3-utilities", sources)[2:] == [
+        "| LR | 1,143.4 | [859.3, 1,460.8] | 2,731.6 | [2,229.3, 3,299.7] | 0.955 |",
+        "| PROD | 1,314.8 | [1,016.7, 1,646.8] | 2,759.6 | [2,260.7, 3,328.7] | 0.934 |",
+        "| ESMM | 1,300.6 | [1,001.8, 1,631.1] | 2,776.1 | [2,274.2, 3,346.3] | 0.944 |",
+    ]
+    raw = table("h3-raw", sources)
+    assert raw[2:6] == [
+        "| 1000 | LR | 1,151.3 | [870.4, 1,465.7] | n/a | n/a | n/a | n/a |",
+        "| 1000 | PROD | 1,310.7 | [1,015.5, 1,638.4] | n/a | n/a | n/a | n/a |",
+        "| 1000 | ESMM | 1,304.6 | [1,007.3, 1,630.9] | n/a | n/a | n/a | n/a |",
+        "| 1000 | ESMM over PROD | -0.5% | [-1.6%, +0.5%] | 0.375 | 1.5% | [-1.4%, +0.4%] | yes |",
+    ]
+    assert raw[11] == (
+        "| ∞ | ESMM over PROD | +0.88% | [+0.24%, +1.56%] | 0.010 | 0.93% | [+0.34%, +1.45%] "
+        "| yes |"
+    )
+    # Day 22's PROD utility is negative by hand: ESMM over PROD prints as a difference, the
+    # other two, whose second model is LR, as percentages (D081).
+    assert table("h3-per-day", sources)[2] == (
+        "| 22 | 179.0 | -5.0 | 207.1 | -12.3 | +15.7% | +16.5% |"
+    )
+    f4 = [row for row in table("slices-96", sources) if row.startswith("| F4 ")]
+    assert len(f4) == 6 and all(" | `dual` | " in row for row in f4)
+    assert f4[0].startswith("| F4 | n/a | 0.25 | `dual` | ESMM over PROD | ")
+
+
+def test_the_pacer_serving_and_provenance_tables() -> None:
+    sources = fixture()
+    assert table("h4-pacers", sources)[2] == (
+        "| LR | n/a | 0.25 | `none` | 24 | 2,977 | 2,954 | 1,000.6 | 1,253.3 | 252.7 | 0.9999 "
+        "| 1.000 | 0.496 |"
+    )
+    exports = table("exports", sources)
+    assert exports[2] == "| `final-ctr-deepfm-37-seed0.pt` | `p` | 1.79e-7 | 0 | 3.35e-2 | yes |"
+    assert exports[-1] == "| `trial-lr-1.pt` | `p` | 0 | 0 | 0 | no |"
+    assert table("reads", sources)[2] == (
+        "| R4 | `2026-12-05T02:07:31Z` | c3175f6c2a3cfd368a32ad54baa3d63595cbf37b | n/a "
+        "| 340be63c7750e821e16d72eb1a3a8b9b0f4166df7e46afb802b116ec93bdfbdc "
+        "| 028afd404a62cece426e8151ff66a8e276b9638d82320dc4edae3435f23d3293 |"
+    )
+    assert table("provenance", sources)[3:5] == [
+        "| Code commit | c3175f6c2a3cfd368a32ad54baa3d63595cbf37b "
+        "| da5b609c7a51808851c1e2c50879a710363d5c90 |",
+        "| Entry commit | ee11cc6fb75e1df4c71544960f5cdf2bdc3a2f83 "
+        "| 46955a623f4eb01e52c70ad43683c36445beda49 |",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "change", "match"),
+    [
+        ("h3-family", lambda m: m["h3"]["family"][2].update(seed_rule=None), "true or false"),
+        ("h3-family", lambda m: m["h3"]["family"][2].pop("interval_90"), "'interval_90'"),
+        ("labels", lambda m: m["h3"]["beta_inf"][0].update(within_3_percent=None), "true or false"),
+        ("labels", lambda m: m["h1"]["family"][0].update(interval_90=[0.1, 0.2]), "not relative"),
+        ("h4-family", lambda m: m["h4"]["family"][0].update(seed_rule=True), "null seed rule"),
+        ("h4-pacers", lambda m: m["h4"]["pacers"][12].update(seed=None), "takes a number"),
+        (
+            "h4-pacers",
+            lambda m: m["h4"]["pacers"][0].update(share_binding_spend_ratio_at_least_0_95=None),
+            "null share",
+        ),
+    ],
+)
+def test_a_null_or_missing_key_prints_n_a_only_where_allowed(
+    name: str, change: Any, match: str
+) -> None:
+    sources = committed()
+    change(sources["main"])
+    with pytest.raises(ReportError, match=match):
+        table(name, sources)
 
 
 @pytest.mark.parametrize(
@@ -555,9 +696,12 @@ def missing(main: dict[str, Any], text: str) -> list[str]:
             return
         if isinstance(x, dict) and "name" in x and "first" in x:
             form = contrast_form(path, x)
-            needle = cells(
-                report.at(x, "value", form, True), report.at(x, "interval_95", form, True)
-            )
+            value = [report.at(x, k, form, True) for k in ("value", "interval_95")]
+            if path[0] == "int8":
+                name = [report.NAMES[path[1]], "AUC" if path[2] == "auc" else "log loss"]
+            else:
+                name = [x["name"]]
+            needle = cells(*name, *value)
         elif isinstance(x, dict) and {"value", "interval_95"} <= set(x):
             needle = cells(*report.level(x, level_form(path)))
         elif isinstance(x, dict | list):

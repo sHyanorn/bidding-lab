@@ -272,13 +272,13 @@ def git(repo: Path, *args: str) -> str:
 
 
 def read_source(path: Path) -> Any:
-    text = path.read_text(encoding="utf-8")
     try:
+        text = path.read_text(encoding="utf-8")
         if path.suffix == ".jsonl":
             return [json.loads(line) for line in text.splitlines() if line.strip()]
         return json.loads(text)
-    except json.JSONDecodeError as e:
-        raise ReportError(f"{path.as_posix()}: not JSON: {e}") from e
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ReportError(f"{path.as_posix()}: not JSON in UTF-8: {e}") from e
 
 
 def load_sources(repo: Path) -> dict[str, Any]:
@@ -556,7 +556,7 @@ STEP_SELECT = re.compile(rf"\[({KEY}={VALUE}(?:,{KEY}={VALUE})*)\]")
 PAIR = re.compile(rf"({KEY})=({VALUE})")
 PLACEHOLDER = re.compile(r'\{\{((?:[^{}"\s]|"[^"\n]*")*)\}\}')
 TABLE = re.compile(r"\{\{table:([a-z0-9-]+)\}\}")
-NUMBER = re.compile(r"(?<![\w.^*])[-+]?\d+(?:,\d{3})*(?:\.\d+)?(?:e-?\d+)?(?:\^\d+)?%?")
+NUMBER = re.compile(r"(?<![\w.^*])[-+]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:e-?\d+)?(?:\^\d+)?%?")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 LINK_TARGET = re.compile(r"\]\([^)\s]*\)")
 REFERENCE = re.compile(r"(?:^|(?<=\W))(?:" + "|".join(map(re.escape, REFERENCE_WORDS)) + r") $")
@@ -737,6 +737,8 @@ def render_line(line: str, sources: Mapping[str, Any], code: bool) -> str | None
             text = render_placeholder(m.group(1), sources)
         except StepError as e:
             raise StepError(f"{m.group()}: {e}") from e
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise StepError(f"{m.group()}: {type(e).__name__} {e}") from e
         if text is not None:
             out.append(text)
             printed = True
@@ -849,13 +851,11 @@ def at(holder: Mapping[str, Any], key: str, name: str, plus: bool = False) -> st
     return format_value(name, holder[key], plus, Spot(holder, key))
 
 
-def optional(holder: Mapping[str, Any], key: str, name: str, plus: bool = False) -> str:
-    """As `at`, with "n/a" for a key the element's kind does not have or a null (D095)."""
-    if holder.get("value") == NOT_COMPUTED:
-        return NOT_COMPUTED
-    if holder.get(key) is None:
-        return NA
-    return format_value(name, holder[key], plus, Spot(holder, key))
+def absent(c: Mapping[str, Any], *keys: str) -> None:
+    """Stops on a key that D075 does not give this kind of contrast."""
+    found = [k for k in keys if k in c]
+    if found:
+        raise ReportError(f"{c.get('name')}: {found} on a contrast that is not relative (D075)")
 
 
 def level(value: Any, name: str) -> tuple[str, str]:
@@ -959,12 +959,26 @@ def contrast_row(c: Mapping[str, Any], form: str, holm: bool) -> Row:
 
 
 def band_cells(c: Mapping[str, Any]) -> Row:
-    """The 90% interval and whether it lies inside the band, "n/a" when not relative."""
-    return [optional(c, "interval_90", "rel", True), optional(c, "within_3_percent", "yes_no")]
+    """The 90% interval and whether it lies inside the band; "n/a" for a contrast that D075
+    gives neither, one that is not a relative utility contrast."""
+    if c.get("value") == NOT_COMPUTED:
+        return [NOT_COMPUTED, NOT_COMPUTED]
+    if "replicates_second_not_positive" in c and c["relative"] is True:
+        return [at(c, "interval_90", "rel", True), at(c, "within_3_percent", "yes_no")]
+    absent(c, "interval_90", "within_3_percent")
+    return [NA, NA]
 
 
 def seed_cells(c: Mapping[str, Any]) -> Row:
-    return [optional(c, "seed_rule", "holds"), optional(c, "seeds", "signs")]
+    """The seed rule and the seeds' signs of a family contrast; "n/a" for LR's, which involve
+    no network and hold null (D078)."""
+    if c.get("value") == NOT_COMPUTED:
+        return [NOT_COMPUTED, NOT_COMPUTED]
+    if c.get("model") != "lr":
+        return [at(c, "seed_rule", "holds"), at(c, "seeds", "signs")]
+    if c["seed_rule"] is not None or c["seeds"] is not None:
+        raise ReportError(f"{c['name']}, lr: expected a null seed rule and seeds (D078)")
+    return [NA, NA]
 
 
 def family_row(c: Mapping[str, Any], holm: bool = True) -> Row:
@@ -1049,7 +1063,7 @@ def table_labels(s: Mapping[str, Any]) -> Table:
         values = contrast_row(c, "auc", True)
         rows.append(
             ["H1, F1", c["name"], values[0], values[1], values[3], values[4]]
-            + [optional(c, "seed_rule", "holds"), *band_cells(c), f("label", c["label"])]
+            + [seed_cells(c)[0], *band_cells(c), f("label", c["label"])]
         )
     ratio = main["h2"]["ratio"]
     value, interval = level(ratio, "ratio")
@@ -1076,7 +1090,7 @@ def labels_row(hypothesis: str, contrast: str, c: Mapping[str, Any], holm: bool)
         at(c, "interval_95", "rel", True),
         p,
         at(c, "mdd", "rel"),
-        optional(c, "seed_rule", "holds"),
+        seed_cells(c)[0],
         *band_cells(c),
         f("label", c["label"]),
     ]
@@ -1547,8 +1561,11 @@ def table_h4_pacers(s: Mapping[str, Any]) -> Table:
     ]
     rows = []
     for x in pacers:
-        seed = NA if x["seed"] is None else f("count", x["seed"])
+        # LR's seed is null (D082); the share is null only when no campaign-day binds (D095).
+        seed = NA if x["model"] == "lr" and x["seed"] is None else f("count", x["seed"])
         share = x["share_binding_spend_ratio_at_least_0_95"]
+        if share is None and x["binding"] != 0:
+            raise ReportError(f"main:.h4.pacers: a null share with {x['binding']} binding")
         rows.append(
             [NAMES[x["model"]], seed, ident(x["r"]), f("text", x["pacer"]), ident(x["slices"])]
             + [f("count", x["campaign_days"]), f("count", x["binding"])]
@@ -1671,7 +1688,7 @@ def table_go_python(s: Mapping[str, Any]) -> Table:
 
 def table_replay_check(s: Mapping[str, Any]) -> Table:
     x = s["replay_check"]
-    ulp = NA if x["multiplier_ulp"] is None else f("count", x["multiplier_ulp"])
+    ulp = f("count", x["multiplier_ulp"])
     rows = [[f("count", x["compared"]), f("count", x["identical"])]]
     rows[0] += [f("yes_no", x["all_identical"]), ulp]
     return ["Runs compared", "Runs identical", "All identical", "`multiplier_ulp`"], rows
@@ -1714,7 +1731,11 @@ def table_reads(s: Mapping[str, Any]) -> Table:
     reads = checked(s["reads"], "reads", [{"read": "R4"}, {"read": "R6"}])
     rows = [
         [x["read"], f("text", x["utc"]), f("commit_full", x["commit"])]
-        + [NA if x["manifest_sha256"] is None else f("sha256", x["manifest_sha256"])]
+        + [
+            NA
+            if x["read"] == "R4" and x["manifest_sha256"] is None
+            else f("sha256", x["manifest_sha256"])
+        ]
         + [f("sha256", x["dev_sha256"]), f("sha256", x["test_sha256"])]
         for x in reads
     ]
