@@ -42,5 +42,5 @@ Check off each item when it is done. All tests pass at the end of every mileston
 - [x] Read entry committed; main read (R6), including the int8 AUC and log loss change; results committed (entry 46955a6, results a5cd779)
 
 ## M6 Report
-- [ ] Tables written by a command from the result files
-- [ ] README: what it is, results with intervals and MDDs, how to rerun, limits
+- [x] Tables written by a command from the result files (command f04cc87; CI check 990efa1)
+- [x] README: what it is, results with intervals and MDDs, how to rerun, limits (rendered 1a8e7e1, 57d6e34, 990efa1)
