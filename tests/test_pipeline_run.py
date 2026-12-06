@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import onnxruntime
 import pytest
+from test_report import committed, missing, results_text
 
 from bidding_lab import hypotheses as hy
 from bidding_lab import manifest, pacing, pipeline, reads, synthetic, tables
@@ -210,3 +211,14 @@ def test_the_main_read_runs_the_pipeline_on_the_test_file(
         assert meta["plan_sha256"] == test_plans[meta["slices"]]
     assert str(data) not in json.dumps(main) and str(repo) not in json.dumps(main)
     assert not git(repo, "status", "--porcelain", "--untracked-files=all")
+
+
+def test_the_report_renders_every_contrast_and_level_of_the_main_read(
+    main: dict[str, Any],
+) -> None:
+    """Plan M6.1's completeness test: the tables of docs/RESULTS.md (D097), rendered from the
+    synthetic main read and this checkout's other records, hold every contrast and level that
+    D075 lists."""
+    sources = committed()
+    sources["main"] = main
+    assert missing(main, results_text(sources)) == []
