@@ -1,0 +1,297 @@
+{
+  "rows_table": "1fbd6406c9c16f9b3cf6fae10ec212f592f1b129d4a95a184628de6393d9fa12",
+  "rows": 102400,
+  "passes": 5,
+  "cells": [
+    {
+      "model": "lr",
+      "graph": "trial-lr-1.onnx",
+      "graph_sha256": "5b3e4eb67129467008b4aaa5ec6e441ceb67c7185f1ee6918b7bcaf9eb6e5cd4",
+      "kind": "float32",
+      "batch": 1,
+      "pass_nanoseconds": [
+        311824164,
+        316511564,
+        360912343,
+        348458109,
+        363829490
+      ],
+      "median_nanoseconds": 348458109,
+      "ms_per_1000_rows": 3.4029112207031247
+    },
+    {
+      "model": "lr",
+      "graph": "trial-lr-1.onnx",
+      "graph_sha256": "5b3e4eb67129467008b4aaa5ec6e441ceb67c7185f1ee6918b7bcaf9eb6e5cd4",
+      "kind": "float32",
+      "batch": 256,
+      "pass_nanoseconds": [
+        8742962,
+        8502110,
+        8424303,
+        8714081,
+        8106345
+      ],
+      "median_nanoseconds": 8502110,
+      "ms_per_1000_rows": 0.08302841796874999
+    },
+    {
+      "model": "lr",
+      "graph": "trial-lr-1.int8.onnx",
+      "graph_sha256": "ac52adfa600f982e7f05661dda4bc474a55d67524954281a6856215797f6469c",
+      "kind": "int8",
+      "batch": 1,
+      "pass_nanoseconds": [
+        312407286,
+        312282218,
+        310534257,
+        351176040,
+        332872139
+      ],
+      "median_nanoseconds": 312407286,
+      "ms_per_1000_rows": 3.0508524023437498
+    },
+    {
+      "model": "lr",
+      "graph": "trial-lr-1.int8.onnx",
+      "graph_sha256": "ac52adfa600f982e7f05661dda4bc474a55d67524954281a6856215797f6469c",
+      "kind": "int8",
+      "batch": 256,
+      "pass_nanoseconds": [
+        8699958,
+        9684419,
+        9379467,
+        9504155,
+        9374112
+      ],
+      "median_nanoseconds": 9379467,
+      "ms_per_1000_rows": 0.091596357421875
+    },
+    {
+      "model": "ctr-deepfm",
+      "graph": "final-ctr-deepfm-37-seed0.onnx",
+      "graph_sha256": "a2334634a696f5dfe60fe32a9261ea9dd73e4e93c7aec39a7ca84e5da8917cf7",
+      "kind": "float32",
+      "batch": 1,
+      "pass_nanoseconds": [
+        2901458188,
+        2930489441,
+        3558625949,
+        2758404873,
+        2731622696
+      ],
+      "median_nanoseconds": 2901458188,
+      "ms_per_1000_rows": 28.334552617187498
+    },
+    {
+      "model": "ctr-deepfm",
+      "graph": "final-ctr-deepfm-37-seed0.onnx",
+      "graph_sha256": "a2334634a696f5dfe60fe32a9261ea9dd73e4e93c7aec39a7ca84e5da8917cf7",
+      "kind": "float32",
+      "batch": 256,
+      "pass_nanoseconds": [
+        596445382,
+        594229711,
+        601451023,
+        603801545,
+        598227970
+      ],
+      "median_nanoseconds": 598227970,
+      "ms_per_1000_rows": 5.84207001953125
+    },
+    {
+      "model": "ctr-deepfm",
+      "graph": "final-ctr-deepfm-37-seed0.int8.onnx",
+      "graph_sha256": "1774ecb8eed40eb2caacf7d33a8df03440da6d1c2a36b21048de5639fab81c9b",
+      "kind": "int8",
+      "batch": 1,
+      "pass_nanoseconds": [
+        1575473311,
+        1534397008,
+        1491623638,
+        1446917598,
+        1425724425
+      ],
+      "median_nanoseconds": 1491623638,
+      "ms_per_1000_rows": 14.56663708984375
+    },
+    {
+      "model": "ctr-deepfm",
+      "graph": "final-ctr-deepfm-37-seed0.int8.onnx",
+      "graph_sha256": "1774ecb8eed40eb2caacf7d33a8df03440da6d1c2a36b21048de5639fab81c9b",
+      "kind": "int8",
+      "batch": 256,
+      "pass_nanoseconds": [
+        220724078,
+        224972600,
+        216528698,
+        219273357,
+        227891004
+      ],
+      "median_nanoseconds": 220724078,
+      "ms_per_1000_rows": 2.1555085742187496
+    },
+    {
+      "model": "cvr-deepfm",
+      "graph": "final-cvr-deepfm-64-seed0.onnx",
+      "graph_sha256": "f976c5b621142410389902bd296f4896ba0ff78a23023dbeb6bfb6df67eac07c",
+      "kind": "float32",
+      "batch": 1,
+      "pass_nanoseconds": [
+        832567383,
+        856437564,
+        840716505,
+        829975267,
+        839139265
+      ],
+      "median_nanoseconds": 839139265,
+      "ms_per_1000_rows": 8.194719384765625
+    },
+    {
+      "model": "cvr-deepfm",
+      "graph": "final-cvr-deepfm-64-seed0.onnx",
+      "graph_sha256": "f976c5b621142410389902bd296f4896ba0ff78a23023dbeb6bfb6df67eac07c",
+      "kind": "float32",
+      "batch": 256,
+      "pass_nanoseconds": [
+        78740322,
+        76779795,
+        83086407,
+        89237421,
+        81235462
+      ],
+      "median_nanoseconds": 81235462,
+      "ms_per_1000_rows": 0.79331505859375
+    },
+    {
+      "model": "cvr-deepfm",
+      "graph": "final-cvr-deepfm-64-seed0.int8.onnx",
+      "graph_sha256": "6ea59a8e62185bb0ec594daf14a8dd094730ea50665d69ede0d9aad6e7550ad2",
+      "kind": "int8",
+      "batch": 1,
+      "pass_nanoseconds": [
+        977924821,
+        1009781068,
+        1069503093,
+        1000489124,
+        987709646
+      ],
+      "median_nanoseconds": 1000489124,
+      "ms_per_1000_rows": 9.770401601562499
+    },
+    {
+      "model": "cvr-deepfm",
+      "graph": "final-cvr-deepfm-64-seed0.int8.onnx",
+      "graph_sha256": "6ea59a8e62185bb0ec594daf14a8dd094730ea50665d69ede0d9aad6e7550ad2",
+      "kind": "int8",
+      "batch": 256,
+      "pass_nanoseconds": [
+        54946289,
+        58137622,
+        54205163,
+        76583076,
+        67736088
+      ],
+      "median_nanoseconds": 58137622,
+      "ms_per_1000_rows": 0.56775021484375
+    },
+    {
+      "model": "esmm",
+      "graph": "final-esmm-38-seed0.onnx",
+      "graph_sha256": "ead26a109e684d224f2d546867000ddefd30f7766821d98346c71b355adff14e",
+      "kind": "float32",
+      "batch": 1,
+      "pass_nanoseconds": [
+        5250493696,
+        5238681984,
+        5352817884,
+        5203167709,
+        5216372588
+      ],
+      "median_nanoseconds": 5238681984,
+      "ms_per_1000_rows": 51.15900375
+    },
+    {
+      "model": "esmm",
+      "graph": "final-esmm-38-seed0.onnx",
+      "graph_sha256": "ead26a109e684d224f2d546867000ddefd30f7766821d98346c71b355adff14e",
+      "kind": "float32",
+      "batch": 256,
+      "pass_nanoseconds": [
+        1168927330,
+        1170403209,
+        1156235807,
+        1171339433,
+        1149746349
+      ],
+      "median_nanoseconds": 1168927330,
+      "ms_per_1000_rows": 11.415305957031249
+    },
+    {
+      "model": "esmm",
+      "graph": "final-esmm-38-seed0.int8.onnx",
+      "graph_sha256": "a532928fbb82b4203944a7ab29ad15349d0ef7cb7a951b0b36413e338543cf42",
+      "kind": "int8",
+      "batch": 1,
+      "pass_nanoseconds": [
+        2578433487,
+        2587968392,
+        2606510016,
+        2577744624,
+        2571876723
+      ],
+      "median_nanoseconds": 2578433487,
+      "ms_per_1000_rows": 25.18001452148437
+    },
+    {
+      "model": "esmm",
+      "graph": "final-esmm-38-seed0.int8.onnx",
+      "graph_sha256": "a532928fbb82b4203944a7ab29ad15349d0ef7cb7a951b0b36413e338543cf42",
+      "kind": "int8",
+      "batch": 256,
+      "pass_nanoseconds": [
+        477485906,
+        444323880,
+        434275672,
+        444439669,
+        414296371
+      ],
+      "median_nanoseconds": 444323880,
+      "ms_per_1000_rows": 4.339100390624999
+    }
+  ],
+  "prod": [
+    {
+      "kind": "float32",
+      "batch": 1,
+      "ms_per_1000_rows": 36.529272001953125
+    },
+    {
+      "kind": "float32",
+      "batch": 256,
+      "ms_per_1000_rows": 6.635385078125
+    },
+    {
+      "kind": "int8",
+      "batch": 1,
+      "ms_per_1000_rows": 24.33703869140625
+    },
+    {
+      "kind": "int8",
+      "batch": 256,
+      "ms_per_1000_rows": 2.7232587890624997
+    }
+  ],
+  "load_before": 0.44,
+  "load_after": 0.9,
+  "utc_start": "2026-12-06T09:23:48Z",
+  "utc_end": "2026-12-06T09:25:32Z",
+  "cpu": "Intel(R) Core(TM) Ultra 7 256V",
+  "versions": {
+    "go": "go1.27.4",
+    "onnxruntime_go": "v1.38.0",
+    "onnxruntime": "1.31.1",
+    "library_sha256": "fc44112fbe06d7d689c57e11d3862031f64711007e4ee020f8eed5185fd2c1d3"
+  },
+  "commit": "1f394539d3b581b4a1bcad7d56f6e43424bae7cb"
+}

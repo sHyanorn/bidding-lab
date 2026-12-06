@@ -30,11 +30,11 @@ Check off each item when it is done. All tests pass at the end of every mileston
 - [x] Selection from the records; final fits with seeds 0 to 4
 
 ## M4 Pacing and serving
-- [ ] Plan shares; budgets; Python reference replay with `none`, `pid` and `dual`; known-answer tests
-- [ ] ONNX and int8 exports; agreement of torch and ONNX Runtime on validation rows
-- [ ] Go module (`go.mod`): pacers, ONNX scoring, `replay`; golangci-lint in CI; known-answer tests; Go against Python ONNX Runtime, compared bit for bit
-- [ ] Go replay against the Python replay on the same scores on validation days: identical wins and totals
-- [ ] Pacer tuning on validation days; Go scoring time, float32 and int8, on validation-day rows
+- [x] Plan shares; budgets; Python reference replay with `none`, `pid` and `dual`; known-answer tests
+- [x] ONNX and int8 exports; agreement of torch and ONNX Runtime on validation rows
+- [x] Go module (`go.mod`): pacers, ONNX scoring, `replay`; golangci-lint in CI; known-answer tests; Go against Python ONNX Runtime, compared bit for bit
+- [x] Go replay against the Python replay on the same scores on validation days: identical wins and totals
+- [x] Pacer tuning on validation days; Go scoring time, float32 and int8, on validation-day rows
 
 ## M5 Main read
 - [ ] Dry run of every output on validation days, committed
