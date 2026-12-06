@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The report prints each result file's commit from git log (D093, D098).
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.12"
@@ -26,6 +28,8 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
       - run: uv run --locked pytest -q
+      # README.md and docs/RESULTS.md equal what the report command renders (D098).
+      - run: uv run --locked bidding-lab report --check
 
   go:
     runs-on: ubuntu-24.04
