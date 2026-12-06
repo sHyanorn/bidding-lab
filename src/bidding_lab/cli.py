@@ -5,7 +5,8 @@ the pacing steps (configuration file, rows and plan tables, reference replay, pa
 the ONNX and int8 exports, the scores of record and S7's agreement of torch and ONNX Runtime, the
 comparisons of Go's scores and replays with Python's and the tuning records they gate, the dry
 run of the main read with the steps its pipeline starts as child processes, the rehearsal, the
-manifest of the frozen set and the main read (R6)."""
+manifest of the frozen set, the main read (R6), and the report that renders README.md and
+docs/RESULTS.md from the committed results (M6)."""
 
 import argparse
 import dataclasses
@@ -47,6 +48,7 @@ from bidding_lab.data import (
 from bidding_lab.design import report
 from bidding_lab.manifest import FEATURES_DIR, GRAPHS_DIR, MANIFEST, MODELS_DIR, write_manifest
 from bidding_lab.reads import INTERRUPTED, MAIN_RESULTS, OVER_LIMIT, RESULTS, anchor_read, main_read
+from bidding_lab.report import report_command
 from bidding_lab.versions import check_versions
 
 DEFAULT_COUNTS = Path("records/counts.json")
@@ -495,6 +497,13 @@ def main(argv: list[str] | None = None) -> int:
         const=INTERRUPTED,
         help="rerun of a read that did not finish",
     )
+    p = commands.add_parser(
+        "report", help="README.md and docs/RESULTS.md from the committed results (D093)"
+    )
+    p.add_argument("--repo", type=Path, default=Path("."))
+    p.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 when a generated file differs"
+    )
     args = parser.parse_args(argv)
     if args.command == "search":
         one = args.index is not None and len(args.model) == 1
@@ -579,6 +588,8 @@ def main(argv: list[str] | None = None) -> int:
             f"exit {code}; {args.repo / MAIN_RESULTS} is written when the pipeline reaches its end"
         )
         return code
+    if args.command == "report":
+        return report_command(args.repo, args.check)
     lines, study_ends = report(read_counts(args.counts))
     print("\n".join(lines))
     return 1 if study_ends else 0

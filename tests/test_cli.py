@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from test_report import make_repo
 
 from bidding_lab import cli, versions
 from bidding_lab.data import FILE_NAME, ChecksumMismatch, sha256_file
@@ -85,3 +86,10 @@ def test_conversions_command_refuses_another_file(
     with pytest.raises(ChecksumMismatch, match="S1"):
         cli.main(["conversions", "--data", str(archive.parent), "--out", str(out)])
     assert not out.exists()
+
+
+def test_report_command_writes_the_files_then_checks_them(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    assert cli.main(["report", "--repo", str(repo), "--check"]) == 1
+    assert cli.main(["report", "--repo", str(repo)]) == 0
+    assert cli.main(["report", "--repo", str(repo), "--check"]) == 0

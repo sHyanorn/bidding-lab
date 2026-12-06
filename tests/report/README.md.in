@@ -1,0 +1,13 @@
+# A test template
+
+{{main:.h2.ratio.label|expect="not distinguishable"}}
+{{pacing:.selected.lr."0.25".pid.k_p|expect=4}}
+F1's first contrast (Sections 7 and 8): {{main:.h1.family[name="ESMM - PROD"].value|+auc}}, {{main:.h1.family[name="ESMM - PROD"].label|label}}, with 2,000 replicates at 0.05 and `K_P` {{pacing:.selected.lr."0.25".pid.k_p|gain}}.
+
+{{table:anchor}}
+
+{{table:labels}}
+
+{{table:pacers}}
+
+{{table:serving}}
