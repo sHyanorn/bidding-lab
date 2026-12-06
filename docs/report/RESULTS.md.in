@@ -1,0 +1,191 @@
+# Results
+
+Every output of PREREGISTRATION 7 and 8, in the registration's order, after the conditions that decide which labels stand and before the provenance. `bidding-lab report` writes this file and the [README](../README.md) from the committed result files; each label is printed as it came out (PREREGISTRATION 15). Anything outside Sections 7 and 8 would be post hoc (PREREGISTRATION 16); this file reports none. A table cell holds "n/a" where a statistic does not exist for that row, for example the Holm p of a reported contrast.
+
+## Conditions
+
+{{main:.conditions.s3.triggered|expect=false}}{{main:.conditions.anchor.label|expect=reproduced}}S3 triggered: {{main:.conditions.s3.triggered|yes_no}}; the anchor's label: "{{main:.conditions.anchor.label|label}}"; so every label of H1 to H5 stands (PREREGISTRATION 7 and 11). S4 flagged these test days: {{main:.conditions.s4.flagged|list}}.
+
+{{table:conditions}}
+
+Rows, clicks and CTCVR positives per test day, with S4's ratio of the day's conversion-row rate to the mean daily rate of days 0 to 21; S4 flags a day below 0.5.
+
+{{table:test-days}}
+
+{{checks:.study_ends|expect=false}}The whole-file checks of S5, run on all rows before any fit; S5c ends the study above 6% of rows with `cpo <= 0`, and the study did not end.
+
+{{table:s5}}
+
+{{main:.scores_comparison.equal|expect=true}}Go's scores against Python's on all {{main:.scores_comparison.rows|count}} test rows, per float32 graph and output. They are equal, so every statistic reads Python's scores and no result is computed from Go's (D078).
+
+{{table:scores-comparison}}
+
+The nine stages of the main read (D074): status, processes, wall time, peak memory and the stage's limit. Their commands are under Provenance.
+
+{{table:stages}}
+
+## Anchor (Q0)
+
+{{anchor:.label|expect=reproduced}}Table 1 of the paper on this file, with the paper's bidders LCB and AB, 2,000 row replicates and the tolerances of PREREGISTRATION 7. The label is "{{anchor:.label|label}}": the labels, utilities and bidding code match the paper's on this file, and R5 started (PREREGISTRATION 7).
+
+{{table:anchor}}
+
+λ is fitted once on days 1 to 20 with the notebook's objective and its gradient function `attr_nllh_grad` as written; PREREGISTRATION 7 flags it when it differs from the paper's {{anchor:.lambda.paper|sci}} by more than the registered share, and a flag changes no label. Beside it, descriptive only, the λ found with the exact derivative of the objective, from the same call and as the root of the derivative (D026).
+
+{{table:anchor-lambda}}
+
+Per bidder, auctions won, win rate and the utilities at both β, with Table 2's values beside them (the paper, page 12) and each sum's 95% interval and half-width, with rows resampled and with campaigns resampled.
+
+{{table:anchor-bidders}}
+
+AB over LCB per utility and β, with its 95% interval from rows resampled and from campaigns resampled.
+
+{{table:anchor-intervals}}
+
+The variants of D027, reported beside the registered anchor and never in its place (PREREGISTRATION 7).
+
+{{table:anchor-variants}}
+
+{{anchor:.runs."2^24".status|expect="over memory limit"}}The run with `2^24` hash columns went over its memory limit at {{anchor:.runs."2^24".stage|text}}, with a peak of {{anchor:.runs."2^24".memory.vm_hwm_bytes|gib}} GiB against {{anchor:.runs."2^24".memory.limit_bytes|gib}} GiB, so it is reported as not run (PREREGISTRATION 7).
+
+## H1: CTCVR AUC
+
+Family F1 on all test rows, raw predictions, seed 0, as implemented here, 10 configurations per network; p is Holm-adjusted within F1, and the seed rule's signs are those of seeds 0 to 4.
+
+{{table:h1-family}}
+
+{{main:.h1.family[name="ESMM - LR"].label|expect=higher}}{{main:.h1.family[name="PROD - LR"].label|expect=higher}}{{main:.h1.family[name="ESMM - PROD"].label|expect=undecided}}As implemented here, 10 configurations per network (PREREGISTRATION 8): ESMM - LR and PROD - LR are "{{main:.h1.family[name="ESMM - LR"].label|label}}", so each network ranks better than a linear model of the same fields. ESMM - PROD is "{{main:.h1.family[name="ESMM - PROD"].label|label}}": no difference is shown, and differences below its MDD of {{main:.h1.family[name="ESMM - PROD"].mdd|auc}} were not testable (PREREGISTRATION 1).
+
+The reported items carry no rule. Per model: AUC, log loss and the mean ratio of `pCTCVR` with 95% intervals, and the calibration error.
+
+{{table:h1-models}}
+
+The log loss contrasts of the F1 pairs.
+
+{{table:h1-log-loss}}
+
+CTR AUC on all test rows and CVR AUC on clicked test rows.
+
+{{table:h1-ctr-cvr}}
+
+The ESMM paper's protocol: ESMM-pub is ESMM's `pCVR` times CTR-DeepFM's `pCTR`, so ESMM-pub - PROD differs only in `pCVR`. Beside it, the ESMM paper's gain of ESMM over BASE under that protocol, {{main:.h1.esmm_pub.paper_gain|auc}} (ESMM, Table 2).
+
+{{table:h1-esmm-pub}}
+
+Per test day, each model's AUC and the F1 contrasts.
+
+{{table:h1-per-day}}
+
+## H2: ESMM's conversion-rate estimate
+
+`R` is ESMM's mean raw `pCVR` over all test rows divided by the observed post-click rate, at seed 0. Beside it: the same ratio for CVR-DeepFM, the `pCTR` mean ratios, the `pCTCVR` mean ratios of H1, and `R` on the validation days, the dry run's one registered value.
+
+{{table:h2}}
+
+{{main:.h2.ratio.label|expect="not distinguishable"}}`R` is "{{main:.h2.ratio.label|label}}": the bias that ESCM² predicts is not shown at this size (PREREGISTRATION 8). `R` has no MDD (D076), so this "cannot be told apart" answer is stated with its 95% interval only; an MDD computed now would be post hoc (D099). Bids use `pCTCVR`, which ESMM fits directly, so a `pCVR` bias matters for bids only as far as ESMM's `pCTCVR` mean ratio departs from one (PREREGISTRATION 8).
+
+## H3: utility of the bids without a budget
+
+Family F2: `U_LC` at β = 1000, calibrated predictions, seed 0, each contrast relative to the second model; p is Holm-adjusted within F2. "inside" says whether the 90% interval lies inside (-3%, 3%).
+
+{{table:h3-family}}
+
+{{main:.h3.family[name="ESMM over LR",beta=1000].label|expect=higher}}{{main:.h3.family[name="PROD over LR",beta=1000].label|expect=higher}}{{main:.h3.family[name="ESMM over LR",beta=1000].within_3_percent|expect=false}}{{main:.h3.family[name="PROD over LR",beta=1000].within_3_percent|expect=false}}{{main:.h3.family[name="ESMM over PROD",beta=1000].label|expect="within 3%"}}{{main:.h3.family[name="ESMM over PROD",beta=1000].seed_rule|expect=false}}{{main:.h3.family[name="ESMM over PROD",beta=1000].within_3_percent|expect=true}}ESMM over LR and PROD over LR are "{{main:.h3.family[name="ESMM over LR",beta=1000].label|label}}", with their 90% intervals outside the band. ESMM over PROD has a Holm p of {{main:.h3.family[name="ESMM over PROD",beta=1000].p_holm|p}} and a 95% interval of {{main:.h3.family[name="ESMM over PROD",beta=1000].interval_95|+rel}}, but its seed rule {{main:.h3.family[name="ESMM over PROD",beta=1000].seed_rule|holds}}, so the rules give it no direction; its 90% interval lies inside the band, and its label is "{{main:.h3.family[name="ESMM over PROD",beta=1000].label|label}}".
+
+The same contrasts at β = ∞, labelled by the same rules with unadjusted p-values; they are H5's reference.
+
+{{table:h3-beta-inf}}
+
+{{main:.h3.beta_inf[name="ESMM over LR",beta=inf].label|expect=higher}}{{main:.h3.beta_inf[name="ESMM over LR",beta=inf].within_3_percent|expect=true}}{{main:.h3.beta_inf[name="PROD over LR",beta=inf].seed_rule|expect=false}}ESMM over LR at β = ∞ is "{{main:.h3.beta_inf[name="ESMM over LR",beta=inf].label|label}}" with its 90% interval inside the band: a difference of no practical size (PREREGISTRATION 8). PROD over LR at β = ∞ has p {{main:.h3.beta_inf[name="PROD over LR",beta=inf].p|p}}, but its seed rule {{main:.h3.beta_inf[name="PROD over LR",beta=inf].seed_rule|holds}}, and it is "{{main:.h3.beta_inf[name="PROD over LR",beta=inf].label|label}}".
+
+The reported items carry no rule. Each model's `U_LC` at both β with its 95% interval, and its win rate, the share of rows its calibrated bid wins.
+
+{{table:h3-utilities}}
+
+Raw predictions as bids, per β.
+
+{{table:h3-raw}}
+
+`U_A`, the attribution-weighted utility, per β.
+
+{{table:h3-u-a}}
+
+Per test day, each model's `U_LC` at β = 1000 and the F2 contrasts, relative where that day's utility of the second model is positive and absolute otherwise (D081).
+
+{{table:h3-per-day}}
+
+{{main:.h3.agreement."ESMM over LR"|expect=agree}}{{main:.h3.agreement."PROD over LR"|expect=agree}}{{main:.h3.agreement."ESMM over PROD"|expect=neither}}Agreement of H1 and H3 per pair. ESMM over LR and PROD over LR "{{main:.h3.agreement."ESMM over LR"|label}}": the ranking difference carries into the value of bids under the paper's utility (PREREGISTRATION 8). For ESMM over PROD neither label has a direction.
+
+{{table:h3-agreement}}
+
+## H4: pacers under a budget
+
+{{main:.h4.family[name="pid over none",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=esmm,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=esmm,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=lr,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=lr,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=lr,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="pid over none",model=lr,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=lr,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=lr,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="pid over none",model=prod,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=prod,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=prod,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="pid over none",model=prod,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=prod,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=prod,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="pid over none",model=esmm,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=esmm,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.25,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="pid over none",model=esmm,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over none",model=esmm,r=0.5,slices=24].within_3_percent|expect=false}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.5,slices=24].within_3_percent|expect=false}}Family F3: budgeted utility at 24 slices, calibrated predictions, seed 0, per model and `r` in D082's order; p is Holm-adjusted over the 18. LR's contrasts involve no network, so they have no seed rule. All 18 are "{{main:.h4.family[name="dual over pid",model=esmm,r=0.5,slices=24].label|label}}", none with its 90% interval inside the band: for every model and `r`, `pid` and `dual` give more utility than `none` on the replayed auctions, and `dual` more than `pid` (PREREGISTRATION 8). PREREGISTRATION 8 expected `pid` and `dual` above `none`, since without pacing a budget goes to the first auctions of the day whose value exceeds their price, while a pacer lowers bids so that the budget reaches the auctions with more value per cost over the whole day; it expected no direction between `dual` and `pid`.
+
+{{table:h4-family}}
+
+Per model, `r`, pacer and slices at seed 0, no rule: campaign-days in scope and how many are budget-binding, budgeted utility, value, spend, the median spend ratio, the share of binding campaign-days that spend at least 0.95 of the budget, and the mean exhaustion time τ, the fraction of the day at which spend first reaches 0.99 of the budget (METHODS 9), which shows how early each pacer spends it.
+
+{{table:h4-pacers}}
+
+The 96-slice run, a sensitivity run with the configurations selected at 24 slices: F3's contrasts, then F4's, reported without labels.
+
+{{table:slices-96}}
+
+## H5: models under a budget
+
+Family F4: the H3 contrasts on budgeted utility under `dual`, per `r`; p is Holm-adjusted over the 6.
+
+{{table:h5-family}}
+
+{{main:.h5.family[name="ESMM over LR",r=0.25,pacer=dual,slices=24].label|expect=higher}}{{main:.h5.family[name="ESMM over LR",r=0.5,pacer=dual,slices=24].label|expect=higher}}{{main:.h5.family[name="PROD over LR",r=0.25,pacer=dual,slices=24].label|expect=higher}}{{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].label|expect=higher}}{{main:.h5.family[name="ESMM over LR",r=0.25,pacer=dual,slices=24].within_3_percent|expect=false}}{{main:.h5.family[name="ESMM over LR",r=0.5,pacer=dual,slices=24].within_3_percent|expect=false}}{{main:.h5.family[name="PROD over LR",r=0.25,pacer=dual,slices=24].within_3_percent|expect=false}}{{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].within_3_percent|expect=true}}{{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].label|expect="within 3%"}}{{main:.h5.family[name="ESMM over PROD",r=0.5,pacer=dual,slices=24].label|expect="within 3%"}}{{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].seed_rule|expect=false}}ESMM over LR and PROD over LR are "{{main:.h5.family[name="ESMM over LR",r=0.25,pacer=dual,slices=24].label|label}}" at both `r`; PROD over LR at `r` = 0.5 has its 90% interval {{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].interval_90|+rel}} inside the band, a difference of no practical size (PREREGISTRATION 8). ESMM over PROD is "{{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].label|label}}" at both `r`; at `r` = 0.25 its unadjusted p is {{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].p|p}} and its Holm p {{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].p_holm|p}}, and its seed rule {{main:.h5.family[name="ESMM over PROD",r=0.25,pacer=dual,slices=24].seed_rule|holds}}.
+
+The same contrasts under `pid`, reported without labels.
+
+{{table:h5-pid}}
+
+{{main:.h5.agreement."0.25"."ESMM over LR"|expect=agree}}{{main:.h5.agreement."0.5"."ESMM over LR"|expect=agree}}{{main:.h3.beta_inf[name="PROD over LR",beta=inf].label|expect="within 3%"}}{{main:.h3.beta_inf[name="ESMM over PROD",beta=inf].label|expect="within 3%"}}Agreement of H5 with the same pair's contrast of H3 at β = ∞, so that only the budget differs. ESMM over LR "{{main:.h5.agreement."0.25"."ESMM over LR"|label}}" at both `r`: the order without a budget holds when budgets bind. PROD over LR and ESMM over PROD are "{{main:.h3.beta_inf[name="PROD over LR",beta=inf].label|label}}" at β = ∞, so there is no order to hold and their H5 labels are read on their own (PREREGISTRATION 8).
+
+{{table:h5-agreement}}
+
+## int8, serving and the checks before R6
+
+The change in test AUC and log loss from the float32 to the int8 graphs, int8 minus float32, reported without a rule (METHODS 11), with the values at seeds 1 to 4. {{main:.int8.lr.auc.value|expect=0.0}}{{exports:.agreement.graphs[model_file="trial-lr-1.pt"].int8_float32.p.largest_difference|expect=0.0}}LR's int8 graph has its float32 graph's operators, since LR has no Gemm for `quantize_dynamic` to quantize (A002), and its int8 scores equal its float32 scores on the validation rows.
+
+{{table:int8}}
+
+Go's scoring time per thousand rows on one thread, the median of {{timing:.passes|count}} timed passes over the first {{timing:.rows|count}} rows of the validation days, per graph, kind and batch; PROD's rows are the sums of CTR-DeepFM's and CVR-DeepFM's. The load average was {{timing:.load_before|ratio}} before and {{timing:.load_after|ratio}} after.
+
+{{table:timing}}
+
+{{exports:.agreement.passed|expect=true}}S7 on the validation rows: torch against ONNX Runtime on every row, tolerance {{exports:.agreement.tolerance|sci}}, and the int8 graphs against the float32 graphs; "quantized" says whether the int8 graph's operators differ from the float32 graph's. Every row is within the tolerance, so this check of S7 passed.
+
+{{table:exports}}
+
+{{exports:.go_python.equal|expect=true}}Go's ONNX Runtime outputs against Python's on the validation rows, per graph and output; they are equal bit for bit.
+
+{{table:go-python}}
+
+{{replay_check:.all_identical|expect=true}}The Go replay against the Python reference replay on the same scores on the validation days: {{replay_check:.identical|count}} of {{replay_check:.compared|count}} runs give identical wins and totals. `multiplier_ulp` is the largest difference, in units in the last place, of the `pid` multiplier between the two while wins and totals are equal (D053).
+
+{{table:replay-check}}
+
+## Seed-0 final fits
+
+Each selected network's seed-0 final fit against its search record: the validation log loss difference, and whether the model file and predictions are the same. Reported, no stop (PREREGISTRATION 11), with the moves and non-finite fits of S8.
+
+{{table:finals}}
+
+## Provenance
+
+The read entries of `records/reads.jsonl`, committed before each read (PREREGISTRATION 12).
+
+{{table:reads}}
+
+Per read, its command and its code, entry and results commits; the manifest, CPU and versions. Changes after the registration are in [AMENDMENTS.md](AMENDMENTS.md).
+
+{{table:provenance}}
+
+The main read's stages: the number of processes and the first process's arguments. `<repo>`, `<data>`, `<out>`, `<replay>` and `<library>` stand for the directories and files of D085.
+
+{{table:commands}}

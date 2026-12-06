@@ -1,0 +1,88 @@
+# bidding-lab
+
+Do better conversion models give better bids, with and without daily campaign budgets? On the Criteo Attribution dataset, a logistic regression (LR), the product of two DeepFM networks (PROD) and ESMM predict that an ad is clicked and then converts (CTCVR); their predictions become bids, replayed on the logged auctions without a budget and under no pacing (`none`), PID pacing (`pid`) or dual-gradient pacing (`dual`). Questions and labels were fixed in [docs/PREREGISTRATION.md](docs/PREREGISTRATION.md) before any fit; `bidding-lab report` writes every result here from committed files.
+
+Results on the test days 22 to 28 ({{main:.scores_comparison.rows|count}} rows, read once):
+
+- {{anchor:.label|expect=reproduced}}{{main:.conditions.anchor.label|expect=reproduced}}Anchor (Q0): Table 1 of the paper that released the data (Diemert et al., 2017) is "{{anchor:.label|label}}": the attribution bidder AB over the last-click bidder LCB is {{anchor:.runs."2^18".statistics.r_A.value|+pct2}} in `U_A` (paper {{anchor:.runs."2^18".paper.r_A|+pct2}}) and {{anchor:.runs."2^18".statistics.r_LC.value|+pct2}} in `U_LC` (paper {{anchor:.runs."2^18".paper.r_LC|+pct2}}). The labels, utilities and bidding code match the paper's on this file (PREREGISTRATION 7).
+- {{main:.h1.family[name="ESMM - PROD"].label|expect=undecided}}{{main:.h1.family[name="ESMM - LR"].label|expect=higher}}{{main:.h1.family[name="PROD - LR"].label|expect=higher}}Ranking (H1, CTCVR AUC, as implemented here, 10 configurations per network): ESMM - LR {{main:.h1.family[name="ESMM - LR"].value|+auc}} and PROD - LR {{main:.h1.family[name="PROD - LR"].value|+auc}}, "{{main:.h1.family[name="ESMM - LR"].label|label}}" and "{{main:.h1.family[name="PROD - LR"].label|label}}": each network ranks better than a linear model of the same fields. ESMM - PROD {{main:.h1.family[name="ESMM - PROD"].value|+auc}}, "{{main:.h1.family[name="ESMM - PROD"].label|label}}": no difference is shown, and differences below its MDD of {{main:.h1.family[name="ESMM - PROD"].mdd|auc}} were not testable.
+- {{main:.h3.agreement."ESMM over LR"|expect=agree}}{{main:.h3.agreement."PROD over LR"|expect=agree}}Bids without a budget (H3, `U_LC` at β = 1000): ESMM over LR {{main:.h3.family[name="ESMM over LR",beta=1000].value|+rel}} and PROD over LR {{main:.h3.family[name="PROD over LR",beta=1000].value|+rel}}, "{{main:.h3.family[name="ESMM over LR",beta=1000].label|label}}" and "{{main:.h3.family[name="PROD over LR",beta=1000].label|label}}"; for both pairs H1 and H3 "{{main:.h3.agreement."ESMM over LR"|label}}", so the ranking difference carries into the value of bids under the paper's utility (PREREGISTRATION 8). ESMM over PROD {{main:.h3.family[name="ESMM over PROD",beta=1000].value|+rel}}, "{{main:.h3.family[name="ESMM over PROD",beta=1000].label|label}}".
+- {{main:.h4.family[name="pid over none",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=lr,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=lr,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=prod,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=prod,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.25,slices=24].label|expect=higher}}{{main:.h4.family[name="pid over none",model=esmm,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over none",model=esmm,r=0.5,slices=24].label|expect=higher}}{{main:.h4.family[name="dual over pid",model=esmm,r=0.5,slices=24].label|expect=higher}}Pacers (H4), daily budget `r` = 0.25 or 0.5 of logged spend: all 18 contrasts are "{{main:.h4.family[name="dual over pid",model=esmm,r=0.5,slices=24].label|label}}", so for every model and `r`, `pid` and `dual` give more utility than `none` on the replayed auctions, and `dual` more than `pid`. ESMM's `dual` over `none`: {{main:.h4.family[name="dual over none",model=esmm,r=0.25,slices=24].value|+rel}} (`r` = 0.25), {{main:.h4.family[name="dual over none",model=esmm,r=0.5,slices=24].value|+rel}} (0.5).
+
+Main limit: the replay holds only auctions the logging bidder won, at prices that do not react to the replayed bids, so it shows which won auctions to skip, never which lost auctions to win (PREREGISTRATION 14).
+
+## Results
+
+The anchor, with the paper's bidders on the same test days, labelled by the rules of PREREGISTRATION 7.
+
+{{table:anchor}}
+
+Labels of PREREGISTRATION 8; p is Holm-adjusted except at β = ∞. "higher" and "lower" need p below 0.05 and the seed rule (seeds 0 to 4 share the seed-0 sign); else a 90% interval inside (-3%, 3%) gives "within 3%", else "undecided".
+
+{{table:labels}}
+
+- {{main:.h2.ratio.label|expect="not distinguishable"}}H2: "{{main:.h2.ratio.label|label}}", so the `pCVR` bias that ESCM² predicts is not shown at this size. Bids use `pCTCVR`, so a `pCVR` bias matters for bids only as far as ESMM's `pCTCVR` mean ratio, {{main:.h1.models.esmm.mean_ratio.value|ratio}} {{main:.h1.models.esmm.mean_ratio.interval_95|ratio}}, departs from one (PREREGISTRATION 8).
+- {{main:.h3.family[name="ESMM over PROD",beta=1000].label|expect="within 3%"}}{{main:.h3.family[name="ESMM over PROD",beta=1000].seed_rule|expect=false}}H3, ESMM over PROD: Holm p {{main:.h3.family[name="ESMM over PROD",beta=1000].p_holm|p}} and 95% interval {{main:.h3.family[name="ESMM over PROD",beta=1000].interval_95|+rel}}, but the seed rule {{main:.h3.family[name="ESMM over PROD",beta=1000].seed_rule|holds}} (signs {{main:.h3.family[name="ESMM over PROD",beta=1000].seeds|signs}}), so it takes no direction.
+- {{main:.h3.beta_inf[name="ESMM over LR",beta=inf].label|expect=higher}}{{main:.h3.beta_inf[name="ESMM over LR",beta=inf].within_3_percent|expect=true}}{{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].label|expect=higher}}{{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].within_3_percent|expect=true}}"{{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].label|label}}" with the 90% interval inside the band, so a difference of no practical size (PREREGISTRATION 8): ESMM over LR at β = ∞ (90% interval {{main:.h3.beta_inf[name="ESMM over LR",beta=inf].interval_90|+rel}}) and PROD over LR under `dual` at `r` = 0.5 ({{main:.h5.family[name="PROD over LR",r=0.5,pacer=dual,slices=24].interval_90|+rel}}).
+- {{main:.h5.agreement."0.25"."ESMM over LR"|expect=agree}}{{main:.h5.agreement."0.5"."ESMM over LR"|expect=agree}}{{main:.h3.beta_inf[name="PROD over LR",beta=inf].label|expect="within 3%"}}{{main:.h3.beta_inf[name="ESMM over PROD",beta=inf].label|expect="within 3%"}}H5 against H3 at β = ∞: ESMM over LR "{{main:.h5.agreement."0.5"."ESMM over LR"|label}}" at both `r`, so that order holds when budgets bind. PROD over LR and ESMM over PROD are "{{main:.h3.beta_inf[name="PROD over LR",beta=inf].label|label}}" at β = ∞, so their H5 labels are read on their own.
+
+H4: value and label per cell, "inside (-3%, 3%)" when the 90% interval lies in the band; intervals, p-values and MDDs in [docs/RESULTS.md](docs/RESULTS.md).
+
+{{table:pacers}}
+
+- Anchor: `bidding-lab read-anchor`, code {{anchor:.read.commit|commit}}, entry {{anchor:.entry_commit|commit}}, results {{commits:.anchor|commit}}.
+- H1 to H5: `bidding-lab read-main`, code {{main:.commit|commit}}, entry {{main:.entry_commit|commit}}, results {{commits:.main|commit}}, manifest SHA-256 {{main:.manifest_sha256|sha256}}.
+
+## Method
+
+Formulas in [docs/METHODS.md](docs/METHODS.md), decisions in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+- Data ([docs/DATA.md](docs/DATA.md)): days 0 to 21 ({{checks:.files."days-00-21.parquet".rows|count}} rows) train (0 to 18) and validate (19 to 21); days 22 to 28 ({{checks:.files."test-days-22-28.parquet".rows|count}} rows) are a file only the two reads open.
+- Models: LR on one-hot fields; CTR-DeepFM on clicks times CVR-DeepFM on clicked rows (PROD); ESMM, two DeepFM towers on one shared embedding. Each network keeps the best of 10 configurations by validation log loss, fitted at seeds 0 to 4.
+- Bids: calibrated `pCTCVR` times the value `cpo`, winning when above the logged price `cost`. `U_LC` credits last-click conversions, at β = ∞ with the price `cost` and at β = 1000 in expectation over a price drawn around it (the paper, Eq. 9 and 10).
+- Budgets: per campaign-day, `r` times its logged spend; `pid` and `dual` update hourly against a plan from earlier days, tuned per model and `r` on the validation days.
+- Statistics: campaigns resampled, 2,000 replicates; 95% percentile intervals; Holm at 0.05 within each family; MDD from the replicates; the 3% band on 90% intervals.
+
+## Serving
+
+{{main:.scores_comparison.equal|expect=true}}The pacers and replay are Go (`cmd/replay`), scoring ONNX graphs with Python's ONNX Runtime library; Go's test scores equal Python's bit for bit. Time per thousand rows, one thread, median of five passes over {{timing:.rows|count}} validation rows; PROD sums its two networks.
+
+{{table:serving}}
+
+## How to rerun
+
+Linux, with Python and Go at the versions of PREREGISTRATION 13. The checks need no data:
+
+```bash
+uv sync --locked
+uv run --locked pytest -q
+uv run --locked bidding-lab report --check
+go test -race -timeout 30m ./...
+```
+
+The steps that wrote the records, in order (`bidding-lab` through `uv run --locked`; `--help` gives each command's options):
+
+```bash
+bidding-lab download; bidding-lab counts; bidding-lab conversions; bidding-lab checks
+bidding-lab anchor --dev                        # days 0 to 21 only
+bidding-lab features; bidding-lab determinism; bidding-lab search; bidding-lab pairs; bidding-lab select; bidding-lab finals
+bidding-lab export; bidding-lab rows; bidding-lab score; bidding-lab agree
+go build -o replay ./cmd/replay                 # at a clean commit
+./replay score; bidding-lab scores-check
+bidding-lab pacing-config; bidding-lab plan
+./replay run; bidding-lab replay-ref; bidding-lab replay-check   # each model, r, pacer, configuration
+bidding-lab pacing-trials; bidding-lab select-pacers; ./replay time
+bidding-lab dry-run; bidding-lab rehearse; bidding-lab manifest
+```
+
+`read-anchor` (R4) and `read-main` (R6) refuse a second run, since `records/reads.jsonl` holds their entries (PREREGISTRATION 12). A refit is compared with the frozen files' SHA-256 in `records/manifest.json`; results from refitted files would be a second read, reported as such.
+
+## Limits
+
+- Registered (PREREGISTRATION 14), beside the main limit: prices are transformed; a budget on sampled auctions is a test construct; intervals cover campaign sampling, and training variation enters only through the seed rule; ESMM's towers are DeepFM's; with more than 10 configurations per network, differences may shrink (BARS-CTR).
+- H2's `R` has no MDD (D076): its "cannot be told apart" answer rests on its 95% interval; an MDD computed now would be post hoc.
+- {{pacing:.selected.lr."0.25".pid.k_p|expect=4.0}}{{pacing:.selected.lr."0.25".pid.k_i|expect=1.0}}{{pacing:.selected.lr."0.5".pid.k_p|expect=4.0}}{{pacing:.selected.lr."0.5".pid.k_i|expect=1.0}}{{pacing:.selected.prod."0.25".pid.k_p|expect=4.0}}{{pacing:.selected.prod."0.25".pid.k_i|expect=1.0}}{{pacing:.selected.prod."0.5".pid.k_p|expect=4.0}}{{pacing:.selected.prod."0.5".pid.k_i|expect=1.0}}{{pacing:.selected.esmm."0.25".pid.k_p|expect=4.0}}{{pacing:.selected.esmm."0.25".pid.k_i|expect=1.0}}{{pacing:.selected.esmm."0.5".pid.k_p|expect=4.0}}{{pacing:.selected.esmm."0.5".pid.k_i|expect=1.0}}The selected `pid` gains are the largest of the METHODS 10 grid for every model and `r`: `K_P` {{pacing:.selected.esmm."0.5".pid.k_p|ratio}} and `K_I` {{pacing:.selected.esmm."0.5".pid.k_i|ratio}} (`K_D` {{pacing:.selected.lr."0.25".pid.k_d|ratio}}, {{pacing:.selected.lr."0.5".pid.k_d|ratio}}, {{pacing:.selected.prod."0.25".pid.k_d|ratio}}, {{pacing:.selected.prod."0.5".pid.k_d|ratio}}, {{pacing:.selected.esmm."0.25".pid.k_d|ratio}}, {{pacing:.selected.esmm."0.5".pid.k_d|ratio}} for LR, PROD and ESMM at `r` = 0.25, 0.5). Larger gains were not tried.
+- The pacers were tuned on the validation days that the dry run replays, so its pacing contrasts are in sample; this page and docs/RESULTS.md print no dry-run number but H2's `R` on validation days.
+- {{main:.int8.lr.auc.value|expect=0.0}}{{exports:.agreement.graphs[model_file="trial-lr-1.pt"].int8_float32.p.largest_difference|expect=0.0}}LR's int8 graph has its float32 graph's operators, since LR has no Gemm for `quantize_dynamic` to quantize (A002); its int8 scores equal its float32 scores on the validation rows, and its int8 timing rows time those operators.
+
+Every output of PREREGISTRATION 7 and 8: [docs/RESULTS.md](docs/RESULTS.md). Changes after the registration: [docs/AMENDMENTS.md](docs/AMENDMENTS.md). Data: Criteo, under the licence in [docs/DATA.md](docs/DATA.md).
