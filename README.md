@@ -10,7 +10,7 @@ Results on the test days 22 to 28. Utility is the value of the conversions a bid
 - Bids without a budget (H3, `U_LC` at β = 1000, the registered setting): ESMM over LR +13.8% and PROD over LR +15.0%, "higher" and "higher"; for both pairs H1 and H3 "agree" (both "higher"), so, as implemented here, the ranking difference carries into the value of bids under the paper's utility `U_LC` at β = 1000 (PREREGISTRATION 8). ESMM over PROD -1.1%, "within 3%": its 90% interval lies inside (-3%, 3%).
 - Conversion rate (H2): `R`, ESMM's mean `pCVR` over the observed post-click rate, is 1.008 [0.954, 1.076], "not distinguishable": the bias that ESCM² Theorem 1 implies under its assumptions is not shown at this size (PREREGISTRATION 8).
 - Pacers (H4), daily budget `r` = 0.25 or 0.5 of logged spend: all 18 contrasts are "higher", so for every model and `r`, `pid` and `dual` give more utility than `none` on the replayed auctions, and `dual` more than `pid`. For ESMM, `dual` over `none` is +55.5% (`r` = 0.25) and +17.0% (0.5), on won auctions at fixed prices, with budgets that are a test construct (PREREGISTRATION 14).
-- Models under a budget (H5, `dual`): ESMM over LR and PROD over LR "higher" at both `r` (PROD over LR at `r` = 0.5 of no practical size, inside the band), ESMM over PROD "within 3%". Against H3 at β = ∞: ESMM over LR "agree" at both `r`, an order of no practical size at β = ∞ that holds when budgets bind; the other two pairs, "within 3%" at β = ∞, are read on their own (PREREGISTRATION 8).
+- Models under a budget (H5, `dual`): ESMM over LR and PROD over LR "higher" at both `r` (PROD over LR at `r` = 0.5 of no practical size, inside the band), ESMM over PROD "within 3%". Against H3 at β = ∞: ESMM over LR "agree" at both `r`, an order of no practical size at β = ∞ that also holds under H5's budgets and pacing; the other two pairs, "within 3%" at β = ∞, are read on their own (PREREGISTRATION 8).
 
 Main limit: the replay holds only auctions the logging bidder won, at prices that do not react to the replayed bids, so it shows which won auctions to skip, never which lost auctions to win (PREREGISTRATION 14).
 
@@ -70,6 +70,7 @@ Formulas in [docs/METHODS.md](docs/METHODS.md), decisions in [docs/DECISIONS.md]
 - Bids: calibrated `pCTCVR` times the value `cpo`, winning when above the logged price `cost`; utilities as in the paper (Eq. 9 and 10).
 - Budgets: per campaign-day, `r` times its logged spend; `pid` and `dual` update hourly against a plan, tuned per model and `r` on the validation days.
 - Statistics: 2,000 replicates resampling campaigns; percentile intervals; Holm at 0.05 within each family.
+- Related work, and why none of it is compared here: [docs/RESULTS.md](docs/RESULTS.md#related-work).
 
 ## Serving
 

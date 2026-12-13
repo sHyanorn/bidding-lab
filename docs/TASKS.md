@@ -44,4 +44,6 @@ Check off each item when it is done. All tests pass at the end of every mileston
 ## M6 Report
 - [x] Tables written by a command from the result files (command f04cc87; CI check 990efa1)
 - [x] README: what it is, results with intervals and MDDs, how to rerun, limits (rendered 1a8e7e1, 57d6e34, 990efa1)
+
+## After M6
 - [x] H5 against H3 at β = ∞ corrected, a post hoc table of spend and utility, related work (D100)
