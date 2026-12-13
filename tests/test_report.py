@@ -220,6 +220,9 @@ UTILITY = {"replicates_second_not_positive": 0, "relative": True, "mdd": 0.016}
         ("gain", 4.0, False, Spot(), "4"),
         ("gain", 0.5, False, Spot(), "0.5"),
         ("gain", 0.0, False, Spot(), "0"),
+        ("epsilon", 54.844165761210206, False, Spot({}, "epsilon"), "54.8"),
+        ("epsilon", 12.216773489967919, False, Spot({}, "epsilon"), "12.2"),
+        ("epsilon", 0.1, False, Spot({}, "epsilon"), "0.100"),
         ("int8", -2.1959e-05, True, Spot(), "-2.2e-5"),
         ("int8", 0.0, True, Spot(), "0"),
         ("sci", 6.249999997923132e-06, False, Spot(), "6.25e-6"),
@@ -256,6 +259,7 @@ def test_formats_print_known_answers(
         ("rel", 0.01, Spot({"relative": True, "mdd": 0.1}, "value"), "within a utility contrast"),
         ("rel", 0.01, Spot(UTILITY, "p"), "takes value, interval_95"),
         ("p", 0.01, Spot({}, "value"), "takes p and p_holm"),
+        ("epsilon", 4.0, Spot({}, "k_p"), "takes epsilon, not k_p"),
         ("rel_day", 0.01, Spot(), "takes only"),
         ("auc", "0.5", Spot(), "takes a number"),
         ("ratio", True, Spot(), "takes a number"),
@@ -303,6 +307,8 @@ def render_line(line: str, sources: dict[str, Any] | None = None) -> str:
         ("{{timing:.cells[model=lr,kind=int8,batch=256].ms_per_1000_rows|ms}}", "0.0916"),
         ('{{anchor:.runs."2^24".status|text}}', "`over memory limit`"),
         ('{{pacing:.selected.prod."0.5".pid.k_d|gain}}', "0"),
+        ('{{pacing:.selected.esmm."0.5".dual.epsilon|epsilon}}', "16.5"),
+        ("Lee et al. (2013), Xu et al. (2015) and Su et al. (2024), page 6", None),
         ("in Sections 7, 8 and 14 to 16 of PREREGISTRATION 1", None),
         ("`seed 2026` in a code span and [a link](https://arxiv.org/abs/1707.06409)", None),
         ("the 3% band at 0.95 and -3%, 2^18 columns, 2,000 replicates", None),
@@ -608,6 +614,28 @@ def test_the_pacer_serving_and_provenance_tables() -> None:
         "| Entry commit | ee11cc6fb75e1df4c71544960f5cdf2bdc3a2f83 "
         "| 46955a623f4eb01e52c70ad43683c36445beda49 |",
     ]
+
+
+def test_the_post_hoc_table_divides_the_h4_totals_and_matches_h5() -> None:
+    sources = committed()
+    assert table("h5-post-hoc", sources)[2:] == [
+        "| 0.25 | `none` | +0.39% | -3.86% |",
+        "| 0.25 | `pid` | -0.04% | -2.21% |",
+        "| 0.25 | `dual` | +0.94% | -1.25% |",
+        "| 0.5 | `none` | +1.53% | -2.93% |",
+        "| 0.5 | `pid` | +1.34% | -1.27% |",
+        "| 0.5 | `dual` | +1.01% | +0.37% |",
+    ]
+    # The fixture's F4 ESMM over PROD at r = 0.5 is not the ratio of the h4 totals.
+    with pytest.raises(ReportError, match=r"dual, 0\.5: ESMM over PROD is .* in h5"):
+        table("h5-post-hoc", fixture())
+    sources["main"]["h4"]["pacers"][14]["utility"] += 1.0
+    with pytest.raises(ReportError, match=r"pid, 0\.25: ESMM over PROD"):
+        table("h5-post-hoc", sources)
+    sources = committed()
+    sources["main"]["h4"]["pacers"][12]["spend"] = 0.0
+    with pytest.raises(ReportError, match="PROD, 0.25, none: spend or utility not positive"):
+        table("h5-post-hoc", sources)
 
 
 @pytest.mark.parametrize(

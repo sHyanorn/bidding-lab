@@ -69,6 +69,7 @@ RESULTS_TABLES = (
     "h5-family",
     "h5-pid",
     "h5-agreement",
+    "h5-post-hoc",
     "int8",
     "timing",
     "exports",
@@ -203,6 +204,10 @@ REGISTERED_NUMBERS = frozenset(
         "2019",
         "2020",
         "2022",
+        # Years of the related work's sources that PREREGISTRATION 17 does not list (D100).
+        "2013",
+        "2015",
+        "2024",
     ]
 )
 REFERENCE_WORDS = (
@@ -440,6 +445,13 @@ def _gain(x: float, plus: bool, spot: Spot) -> str:
     return f"+{text}" if plus and x > 0 else text
 
 
+def _epsilon(x: float, plus: bool, spot: Spot) -> str:
+    """3 significant digits in fixed point: the selected `dual` steps (METHODS 10, D100)."""
+    if spot.key != "epsilon":
+        raise StepError(f"|epsilon: takes epsilon, not {spot.key}")
+    return fixed_significant(x, 3, plus)
+
+
 NUMERIC: dict[str, Callable[[float, bool, Spot], str]] = {
     "auc": _absolute("auc", 4),
     "log_loss": _absolute("log_loss", 5),
@@ -454,6 +466,7 @@ NUMERIC: dict[str, Callable[[float, bool, Spot], str]] = {
     "seconds": lambda x, plus, spot: fixed(x, 0, plus, sep=True),
     "count": _count,
     "gain": _gain,
+    "epsilon": _epsilon,
     "int8": lambda x, plus, spot: significant(x, 2, plus),
     "sci": lambda x, plus, spot: significant(x, 3, plus),
     "ms": lambda x, plus, spot: fixed_significant(x, 3, plus),
@@ -1535,7 +1548,8 @@ def table_h4_family(s: Mapping[str, Any]) -> Table:
     return header, rows
 
 
-def table_h4_pacers(s: Mapping[str, Any]) -> Table:
+def h4_pacers(s: Mapping[str, Any]) -> list[Any]:
+    """The 36 objects of `main:.h4.pacers` in D082's order."""
     expected = [
         {"model": m, "r": r, "pacer": p, "slices": n}
         for m in MODELS
@@ -1543,7 +1557,11 @@ def table_h4_pacers(s: Mapping[str, Any]) -> Table:
         for p in PACERS
         for n in SLICES
     ]
-    pacers = checked(s["main"]["h4"]["pacers"], "main:.h4.pacers", expected)
+    return checked(s["main"]["h4"]["pacers"], "main:.h4.pacers", expected)
+
+
+def table_h4_pacers(s: Mapping[str, Any]) -> Table:
+    pacers = h4_pacers(s)
     header = [
         "Model",
         "Seed",
@@ -1616,6 +1634,36 @@ def table_h5_agreement(s: Mapping[str, Any]) -> Table:
             + [f("label", main["h5"]["agreement"][r][c["name"]])]
         )
     return ["`r`", "Pair", "H3 label at β = ∞", "H5 label", "Category"], rows
+
+
+def table_h5_post_hoc(s: Mapping[str, Any]) -> Table:
+    """Post hoc (PREREGISTRATION 16, D100): ESMM's spend and budgeted utility over PROD's per `r`
+    and pacer, from the seed-0 totals at 24 slices of `h4.pacers`. The `pid` and `dual` utility
+    differences must equal the values of the contrasts ESMM over PROD of `h5.pid` and F4."""
+    main = s["main"]
+    totals = {(x["model"], x["r"], x["pacer"]): x for x in h4_pacers(s) if x["slices"] == 24}
+    registered = {
+        (c["pacer"], c["r"]): c["value"]
+        for key, pacer in (("family", "dual"), ("pid", "pid"))
+        for c in checked(main["h5"][key], f"main:.h5.{key}", f4_ids(pacer))
+        if c["name"] == "ESMM over PROD"
+    }
+    rows = []
+    for r in R_VALUES:
+        for pacer in PACERS:
+            esmm, prod = totals["esmm", r, pacer], totals["prod", r, pacer]
+            if prod["spend"] <= 0 or prod["utility"] <= 0:
+                raise ReportError(f"PROD, {r}, {pacer}: spend or utility not positive")
+            spend = esmm["spend"] / prod["spend"] - 1
+            utility = esmm["utility"] / prod["utility"] - 1
+            if (pacer, r) in registered and registered[pacer, r] != utility:
+                raise ReportError(
+                    f"{pacer}, {r}: ESMM over PROD is {utility!r} from h4.pacers and "
+                    f"{registered[pacer, r]!r} in h5"
+                )
+            rows.append([ident(r), f("text", pacer), f("pct2", spend, True)])
+            rows[-1].append(f("pct2", utility, True))
+    return ["`r`", "Pacer", "ESMM over PROD, spend", "ESMM over PROD, budgeted utility"], rows
 
 
 def table_int8(s: Mapping[str, Any]) -> Table:
@@ -1812,6 +1860,7 @@ TABLES: dict[str, Callable[[Mapping[str, Any]], Table]] = {
     "h5-family": table_h5_family,
     "h5-pid": table_h5_pid,
     "h5-agreement": table_h5_agreement,
+    "h5-post-hoc": table_h5_post_hoc,
     "int8": table_int8,
     "timing": table_timing,
     "exports": table_exports,

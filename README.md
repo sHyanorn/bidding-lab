@@ -114,6 +114,7 @@ bidding-lab dry-run; bidding-lab rehearse; bidding-lab manifest
 - Registered (PREREGISTRATION 14), among them: prices are transformed; a budget on sampled auctions is a test construct; intervals cover campaign sampling, training variation only the seed rule; ESMM's towers are DeepFM's, and ESMM bids with its own `pCTR`; more tuning may shrink differences (BARS-CTR); the anchor read the test days first. All of them: [PREREGISTRATION Section 14](docs/PREREGISTRATION.md#14-limits).
 - H2's `R` has no MDD (D076); its answer rests on its 95% interval, and an MDD computed now would be post hoc.
 - `K_P` 4 and `K_I` 1, the largest of the METHODS 10 grid, for every model and `r`, with `K_D` 0.5 or 0; larger gains were not tried.
+- H5 and H3 at β = ∞ differ in more than the budget: H5 also paces with `dual`, whose step was selected per model and `r` on the validation days, and sums over the campaign-days in scope only ([docs/RESULTS.md](docs/RESULTS.md), H5).
 - The pacers were tuned on the validation days the dry run replays, so its pacing contrasts are in sample and printed nowhere here.
 - LR's int8 graph has its float32 graph's operators (`records/exports.json`, `trial-lr-1.pt`), as LR has no Gemm to quantize (A002), so its int8 scores equal its float32 scores and its int8 timing rows time the same operators.
 
